@@ -28,5 +28,17 @@ const play=async(p,ms)=>{await p.evaluate(()=>__game.startStage(0));for(let t=0;
   if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
   console.log('task2 swallowed',c1,c2,'stored',s2);
 }
+// --- Task 3: the title screen shows my underground town
+{const ranch={cow:5,sheep:5,fence:10,house:2};
+  const p=await newPage({v:1,stock:ranch,seen:ranch});const info=await p.evaluate(()=>__game.homeInfo);
+  if(JSON.stringify(info&&info.done)!=='["ranch"]')fail('done plots: '+JSON.stringify(info));
+  if(!info||info.placed!==22)fail('placed: '+JSON.stringify(info));
+  if(process.env.SHOTS)await p.screenshot({path:process.env.SHOTS+'/home-ranch.png'});
+  const q=await newPage();const e=await q.evaluate(()=>__game.homeInfo);if(!e||e.placed!==0||e.done.length)fail('empty town: '+JSON.stringify(e));
+  const big={v:1,stock:{person:99999,cow:400},seen:{person:99999,cow:400}};const r=await newPage(big);const bi=await r.evaluate(()=>__game.homeInfo);
+  if(!bi||bi.placed!==40||bi.walkers>60)fail('huge stock: '+JSON.stringify(bi));
+  for(const x of[p,q,r])if(x.errs.length)fail('page errors: '+x.errs.join(' | '));
+  console.log('task3',JSON.stringify(info),JSON.stringify(bi));
+}
 await b.close();
 if(!process.exitCode)console.log('ok');
