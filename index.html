@@ -81,6 +81,7 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
 .msg{min-height:1.5em;font-weight:800;color:#c81d5b;margin:8px 0 0}
 .divider{display:flex;align-items:center;gap:10px;margin:16px 0 10px;font-weight:800;font-size:13px;opacity:.6}
 .divider::before,.divider::after{content:"";flex:1;height:2px;background:rgba(29,23,48,.2)}
+.ver{position:fixed;right:12px;bottom:10px;font-size:13px;font-weight:800;color:var(--ink);opacity:.45;pointer-events:none}
 #load{position:fixed;inset:auto 0 18px;text-align:center;font-weight:800}
 @media (prefers-reduced-motion:reduce){#toast{transition:none}.fd{animation:none}}
 </style>
@@ -111,6 +112,7 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
     </div>
     <p class="sub" id="bestT" style="margin:14px 0 0"></p>
   </div>
+  <div class="ver">v1.4.0</div>
 </div>
 
 <div id="setup" class="ov" hidden>
