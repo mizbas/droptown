@@ -604,7 +604,7 @@ function renderHome(){
     Object.entries(p.need).map(([t,n])=>{const nm=LABEL[t]||t,h=p.have[t];return h>=n?`${nm} ${h}/${n}`:`<i>${nm}</i> ${h}/${n}`}).join('<br>')+'</div>').join('');
   $('hmSum').textContent=`住人 ${residents(homeData)}人 ・ 倉庫 ${storage(homeData)}コ`;
 }
-$('bBack3').onclick=()=>show('title');
+$('bBack3').onclick=()=>{if(mapKey!=='home')genHome(homeData);show('title')};
 $('next').onclick=()=>startStage(stageIdx+1);
 $('bBattle').onclick=()=>{$('rulesHome').append($('rules'));$('rules').removeAttribute('aria-disabled');paintRules(uiRules);show('setup')};
 $('bGo').onclick=()=>startSolo('battle');

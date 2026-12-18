@@ -21,10 +21,12 @@ const play=async(p,ms)=>{await p.evaluate(()=>__game.startStage(0));for(let t=0;
   const line=await p.textContent('#rHome').catch(()=>null);
   if(!line||!line.includes('地下の街に')||!line.includes(String(c1)))fail('result line: '+line);
   const s1=sum((await stored(p)).stock);if(s1!==c1)fail(`stored ${s1} != swallowed ${c1}`);
-  await play(p,3000);const c2=await p.evaluate(()=>__game.cnt);
-  await p.click('#pz');await p.click('#pzQuit');await p.waitForTimeout(500);
+  await play(p,3000);await p.click('#pz');const c2=await p.evaluate(()=>__game.cnt);  // read after pausing so nothing sneaks in
+  await p.click('#pzQuit');await p.waitForTimeout(500);
   const s2=sum((await stored(p)).stock);if(s2!==c1+c2)fail(`after quit stored ${s2} != ${c1}+${c2}`);
   await p.click('#bBack3').catch(()=>{});await p.waitForTimeout(300);
+  // back from the stage list, the title must show my town again (with the new arrivals)
+  const mk=await p.evaluate(()=>__game.map);if(mk!=='home')fail('title after stages shows map '+mk);
   const s3=sum((await stored(p)).stock);if(s3!==s2)fail('delivered twice');
   if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
   console.log('task2 swallowed',c1,c2,'stored',s2);
