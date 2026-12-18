@@ -789,7 +789,8 @@ function simStep(dt){
     moveHole(h,mx,mz,dt);
     h.mag=Math.max(0,h.mag-dt);h.dash=Math.max(0,h.dash-dt);h.vac=Math.max(0,h.vac-dt);h.wt=Math.max(0,h.wt-dt);
     if(h.big>0){h.big-=dt;if(h.big<=0){h.big=0;grow(h)}}
-    if(h.kind==='cpu'&&h.gauge>=1&&Math.random()<dt*.4)useVac(h);
+    // players' vacuum fires by itself as soon as the gauge is full; CPUs wait a moment
+    if(h.gauge>=1&&(h.kind!=='cpu'||Math.random()<dt*.4))useVac(h);
   }
   if(mode==='battle'&&!sd&&left<=60&&rules.time>60){sd=true;sdWarn();ev(['sd'])}
   if(mode==='battle')for(const h of aliveHoles())if(Math.abs(h.x)>lim||Math.abs(h.z)>lim)fallOut(h);
