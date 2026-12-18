@@ -201,7 +201,7 @@ function makeHole(color,name,kind){
   holes.push(h);return h;
 }
 function clearHoles(){for(const h of holes){scene.remove(h.g);h.lab.remove();h.arw.remove();h.rim.material.dispose();h.wm.dispose()}holes=[];me=null}
-const grow=h=>{h.rT=Math.sqrt(1.44+h.area*.6)};
+const grow=h=>{h.rT=Math.sqrt(1.44+h.area*(mode==='stage'?.4:.22))};
 const aliveHoles=()=>holes.filter(h=>h.alive);
 
 /* ---------- shrinking area ---------- */
@@ -244,13 +244,13 @@ function gulp(o){
 }
 
 /* ---------- rules ---------- */
-const STAGE_RULES={cpu:0,time:75,resp:0,shrink:false,magnet:true,dash:true,gold:true,skull:true,clock:true};
-const DEF_RULES={cpu:7,time:240,resp:20,shrink:true,magnet:true,dash:true,gold:true,skull:true,clock:false};
+const STAGE_RULES={cpuLv:1,cpu:0,time:75,resp:0,shrink:false,magnet:true,dash:true,gold:true,skull:true,clock:true};
+const DEF_RULES={cpuLv:1,cpu:7,time:240,resp:20,shrink:true,magnet:true,dash:true,gold:true,skull:true,clock:false};
 let uiRules={...DEF_RULES};try{Object.assign(uiRules,JSON.parse(localStorage.getItem('droptown-rules')||'{}'))}catch(e){}
 const RIDS={rShrink:'shrink',gMagnet:'magnet',gDash:'dash',gGold:'gold',gSkull:'skull'};
-function paintRules(r){$('cpuN').textContent=r.cpu;$('rTime').value=r.time;$('rResp').value=r.resp;for(const k in RIDS)$(k).checked=!!r[RIDS[k]]}
-function readRules(){const r={cpu:Math.max(0,Math.min(15,+$('cpuN').textContent|0)),time:+$('rTime').value||240,resp:+$('rResp').value||0,clock:false};for(const k in RIDS)r[RIDS[k]]=$(k).checked;return r}
-function sanitizeRules(r){const o={...DEF_RULES};if(r&&typeof r==='object'){o.cpu=Math.max(0,Math.min(15,r.cpu|0));o.time=[120,180,240,300].includes(+r.time)?+r.time:240;o.resp=[0,10,20,40].includes(+r.resp)?+r.resp:20;for(const k of['shrink','magnet','dash','gold','skull'])o[k]=!!r[k];o.clock=false}return o}
+function paintRules(r){$('cpuN').textContent=r.cpu;$('rCpuLv').value=r.cpuLv;$('rTime').value=r.time;$('rResp').value=r.resp;for(const k in RIDS)$(k).checked=!!r[RIDS[k]]}
+function readRules(){const r={cpuLv:Math.max(0,Math.min(2,+$('rCpuLv').value|0)),cpu:Math.max(0,Math.min(15,+$('cpuN').textContent|0)),time:+$('rTime').value||240,resp:+$('rResp').value||0,clock:false};for(const k in RIDS)r[RIDS[k]]=$(k).checked;return r}
+function sanitizeRules(r){const o={...DEF_RULES};if(r&&typeof r==='object'){o.cpu=Math.max(0,Math.min(15,r.cpu|0));o.cpuLv=[0,1,2].includes(r.cpuLv|0)?r.cpuLv|0:1;o.time=[120,180,240,300].includes(+r.time)?+r.time:240;o.resp=[0,10,20,40].includes(+r.resp)?+r.resp:20;for(const k of['shrink','magnet','dash','gold','skull'])o[k]=!!r[k];o.clock=false}return o}
 function rulesChanged(){uiRules=readRules();try{localStorage.setItem('droptown-rules',JSON.stringify(uiRules))}catch(e){};if(net.role==='host')broadcastLobby()}
 $('cpuM').onclick=()=>{$('cpuN').textContent=Math.max(0,(+$('cpuN').textContent)-1);rulesChanged()};
 $('cpuP').onclick=()=>{$('cpuN').textContent=Math.min(15,(+$('cpuN').textContent)+1);rulesChanged()};
@@ -272,7 +272,8 @@ function setupMatch(o){
   const spots=[];for(let i=0;i<=N;i++)for(let j=0;j<=N;j++)spots.push([roadC(i),roadC(j)]);
   for(let i=spots.length-1;i>0;i--){const j=rnd()*(i+1)|0;[spots[i],spots[j]]=[spots[j],spots[i]]}
   o.names.forEach((n,i)=>makeHole(HCOL[i%HCOL.length],n,i===o.myIdx?'me':'net'));
-  for(let i=0;i<rules.cpu;i++)makeHole(HCOL[(o.names.length+i)%HCOL.length],CPU_NAMES[i%CPU_NAMES.length],net.role==='client'?'net':'cpu');
+  const SK=[[.1,.4],[.3,.65],[.6,.95]][rules.cpuLv??1];
+  for(let i=0;i<rules.cpu;i++){const h=makeHole(HCOL[(o.names.length+i)%HCOL.length],CPU_NAMES[i%CPU_NAMES.length],net.role==='client'?'net':'cpu');h.skill=SK[0]+Math.random()*(SK[1]-SK[0])}
   holes.forEach((h,i)=>{const s=mode==='stage'?[roadC(2),roadC(2)]:spots[i%spots.length];h.x=h.nx=s[0];h.z=h.nz=s[1];h.g.position.set(h.x,0,h.z);h.g.scale.set(h.r,1,h.r)});
   me=holes[o.myIdx];
   matchOn=true;st='play';cd=mode==='battle'?3:0;
@@ -386,7 +387,7 @@ function fallDone(o){ // both sides: object finished dropping
 }
 function kill(a,b){ // sim side
   b.alive=false;b.rank=aliveHoles().length+1;
-  a.area+=b.area*.6+3;grow(a);
+  a.area+=b.area*.35+1;grow(a);
   ev(['k',a.i,b.i,b.rank]);killFx(a,b);
 }
 function killFx(a,b){ // both sides
@@ -411,11 +412,12 @@ function think(h){
   if(Math.abs(h.x)>safe||Math.abs(h.z)>safe){setDir(h,-h.x,-h.z);return}
   for(const o of holes){if(o===h||!o.alive)continue;const dx=o.x-h.x,dz=o.z-h.z,d=Math.hypot(dx,dz)||1;
     if(o.r>h.r*1.15&&d<o.r+h.r+9){const w=1/(d+1);fx-=dx/d*w;fz-=dz/d*w;th++}
-    else if(h.r>o.r*1.2&&d<32&&elapsed>12){const s=(o.area+6)*.6/(d+4);if(s>bs){bs=s;best=o}}}
+    else if(h.r>o.r*(1.2+(1-h.skill)*.4)&&d<12+h.skill*24&&elapsed>12){const s=(o.area+6)*.6/(d+4);if(s>bs){bs=s;best=o}}}
   if(th){const m=safe-3;if(h.x>m)fx-=.4;if(h.x<-m)fx+=.4;if(h.z>m)fz-=.4;if(h.z<-m)fz+=.4;setDir(h,fx,fz);return}
   for(const o of objs){if(o.st||o.t==='skull'||o.size>=h.r*.92)continue;const dx=o.x-h.x,dz=o.z-h.z;if(Math.abs(dx)>26||Math.abs(dz)>26||Math.abs(o.x)>safe||Math.abs(o.z)>safe)continue;
     const s=(o.item?2.5:o.a)/(Math.hypot(dx,dz)+3);if(s>bs){bs=s;best=o}}
-  const n=(1-h.skill)*3;
+  const n=(1-h.skill)*6;
+  if(Math.random()>.55+h.skill*.45){setDir(h,(Math.random()-.5),(Math.random()-.5));return}
   if(best)setDir(h,best.x-h.x+(Math.random()-.5)*n,best.z-h.z+(Math.random()-.5)*n);
   else if(Math.random()<.25||!(h.tx||h.tz))setDir(h,-h.x+(Math.random()-.5)*40,-h.z+(Math.random()-.5)*40);
 }
@@ -437,7 +439,7 @@ function myInput(){
   return[ix,iz];
 }
 function moveHole(h,mx,mz,dt){
-  const sp=(mode==='battle'?(7.5+h.r*.7)*(h.kind==='cpu'?.76+h.skill*.16:1):7+h.r*1.2)*(h.dash>0?1.6:1);
+  const sp=(mode==='battle'?(7.5+h.r*.7)*(h.kind==='cpu'?.68+h.skill*.24:1):7+h.r*1.2)*(h.dash>0?1.6:1);
   h.x=Math.max(-H2+.5,Math.min(H2-.5,h.x+mx*sp*dt));h.z=Math.max(-H2+.5,Math.min(H2-.5,h.z+mz*sp*dt));
 }
 
@@ -463,7 +465,7 @@ function simStep(dt){
     let mx=0,mz=0;
     if(h.kind==='me')[mx,mz]=myInput();
     else if(h.kind==='net')[mx,mz]=h.inp;
-    else{h.think-=dt;if(h.think<=0){think(h);h.think=.15+(1-h.skill)*.4}
+    else{h.think-=dt;if(h.think<=0){think(h);h.think=.2+(1-h.skill)*.7}
       const k=Math.min(1,dt*(3+h.skill*5));h.dx+=(h.tx-h.dx)*k;h.dz+=(h.tz-h.dz)*k;mx=h.dx;mz=h.dz}
     moveHole(h,mx,mz,dt);
     h.mag=Math.max(0,h.mag-dt);h.dash=Math.max(0,h.dash-dt);
