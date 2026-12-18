@@ -201,20 +201,36 @@ function makeHole(color,name,kind){
   holes.push(h);return h;
 }
 function clearHoles(){for(const h of holes){scene.remove(h.g);h.lab.remove();h.arw.remove();h.rim.material.dispose();h.wm.dispose()}holes=[];me=null}
-const grow=h=>{h.rT=Math.min(16,Math.sqrt(1.44+h.area*.6))};
+const grow=h=>{h.rT=Math.sqrt(1.44+h.area*.6)};
 const aliveHoles=()=>holes.filter(h=>h.alive);
 
 /* ---------- shrinking area ---------- */
-const dangerMat=new THREE.MeshBasicMaterial({color:0xff2d55,transparent:true,opacity:.32,depthWrite:false});
-const danger=[0,1,2,3].map(()=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),dangerMat);m.position.y=.04;m.visible=false;scene.add(m);return m});
-function placeDanger(L){const F=300;
-  danger[0].scale.set(F,1,2*F);danger[0].position.set(-L-F/2,.04,0);
-  danger[1].scale.set(F,1,2*F);danger[1].position.set(L+F/2,.04,0);
-  danger[2].scale.set(2*L,1,F);danger[2].position.set(0,.04,-L-F/2);
-  danger[3].scale.set(2*L,1,F);danger[3].position.set(0,.04,L+F/2);
-  for(const d of danger)d.visible=L<H2-.01;
+const voidMat=new THREE.MeshBasicMaterial({color:0x140d24,...stencilCut}),warnMat=new THREE.MeshBasicMaterial({color:0xff2d55,transparent:true,opacity:.4,depthWrite:false,...stencilCut});
+const mkStrips=(mat,y)=>[0,1,2,3].map(()=>{const m=new THREE.Mesh(new THREE.PlaneGeometry(1,1).rotateX(-Math.PI/2),mat);m.position.y=y;m.visible=false;scene.add(m);return m});
+const voids=mkStrips(voidMat,.05),warns=mkStrips(warnMat,.06);
+function strips(S,outer,inner,y){ // fill the square ring between inner and outer half-sizes
+  const w=outer-inner,c=(outer+inner)/2;
+  S[0].scale.set(w,1,2*outer);S[0].position.set(-c,y,0);
+  S[1].scale.set(w,1,2*outer);S[1].position.set(c,y,0);
+  S[2].scale.set(2*inner,1,w);S[2].position.set(0,y,-c);
+  S[3].scale.set(2*inner,1,w);S[3].position.set(0,y,c);
+  for(const m of S)m.visible=w>.01;
 }
-
+let wl=H2;
+function placeZones(){strips(voids,H2+300,lim,.05);strips(warns,lim,Math.min(wl,lim),.06)}
+const chunkGeo=new THREE.BoxGeometry(1,1,1),chunkMats=['#5b6273','#ece6da','#a9dc8c','#c9c3b8'].map(c=>new THREE.MeshLambertMaterial({color:c}));
+let chunks=[];
+function setLim(n,fx){
+  const old=lim;lim=n;if(wl>lim)wl=lim;placeZones();
+  if(!fx||old-n<.5)return;
+  for(let k=0;k<70;k++){
+    const side=k%4,t=(Math.random()*2-1)*old,dd=n+Math.random()*(old-n),[x,z]=[[-dd,t],[dd,t],[t,-dd],[t,dd]][side],s=.8+Math.random()*2.2;
+    const m=new THREE.Mesh(chunkGeo,chunkMats[Math.random()*4|0]);m.scale.set(s,.6+Math.random()*.6,s);m.position.set(x,-.3,z);scene.add(m);
+    chunks.push({m,vy:Math.random()*2,rx:(Math.random()-.5)*4,rz:(Math.random()-.5)*4,delay:Math.random()*.5});
+  }
+  tone(90,.6,'sawtooth',.15,40);
+}
+function clearChunks(){for(const c of chunks)scene.remove(c.m);chunks=[]}
 /* ---------- sound ---------- */
 let ac=null,lastS=0;
 function audio(){try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume?.()}catch(e){ac=null}}
@@ -242,7 +258,7 @@ $('rules').addEventListener('change',rulesChanged);
 paintRules(uiRules);
 
 /* ---------- game state ---------- */
-let mode='stage',st='title',left=75,eatV=0,cnt=0,combo=0,comboT=0,lvl=1,lastTick=0,lim=H2,respQ=[],itemQ=[],warned=false,cd=0,elapsed=0,spect=false,matchOn=false;
+let mode='stage',st='title',left=75,eatV=0,cnt=0,combo=0,comboT=0,lvl=1,lastTick=0,lim=H2,respQ=[],itemQ=[],warned=false,sd=false,nextCut=0,cd=0,elapsed=0,spect=false,matchOn=false;
 const lvOf=R=>Math.floor((R-1.2)/.8)+1;
 let best=0,bestRank=0;try{best=+localStorage.getItem('droptown-best')||0;bestRank=+localStorage.getItem('droptown-bestrank')||0}catch(e){}
 const showBest=()=>$('bestT').textContent=[best?`ステージ ベスト ${best}%`:'',bestRank?`バトル 最高 ${bestRank}位`:''].filter(Boolean).join('　');showBest();
@@ -251,7 +267,7 @@ const isSim=()=>net.role!=='client';
 function show(id){for(const o of['title','setup','net','lobby','over'])$(o).hidden=o!==id}
 function setupMatch(o){
   mode=o.mode;rules=o.rules;srand(o.seed);genCity();clearHoles();
-  respQ=[];itemQ=[];net.out=[];lim=H2;placeDanger(lim);warned=false;spect=false;
+  respQ=[];itemQ=[];net.out=[];clearChunks();wl=H2;setLim(H2,false);warned=false;sd=false;nextCut=0;spect=false;
   eatV=cnt=combo=0;lvl=1;lastTick=0;left=rules.time;elapsed=0;$('feed').textContent='';$('combo').style.opacity=0;
   const spots=[];for(let i=0;i<=N;i++)for(let j=0;j<=N;j++)spots.push([roadC(i),roadC(j)]);
   for(let i=spots.length-1;i>0;i--){const j=rnd()*(i+1)|0;[spots[i],spots[j]]=[spots[j],spots[i]]}
@@ -269,7 +285,7 @@ function setupMatch(o){
 }
 function startSolo(m){audio();net.role='solo';setupMatch({mode:m,rules:m==='stage'?STAGE_RULES:{...readRules()},seed:Math.random()*1e9|0,names:['あなた'],myIdx:0})}
 function toTitle(){
-  leaveNet();matchOn=false;st='title';rules=STAGE_RULES;srand(Math.random()*1e9|0);genCity();clearHoles();placeDanger(lim=H2);
+  leaveNet();matchOn=false;st='title';rules=STAGE_RULES;srand(Math.random()*1e9|0);genCity();clearHoles();clearChunks();wl=H2;setLim(H2,false);
   $('hud').hidden=true;$('fx').hidden=true;show('title');$('bStage').focus({preventScroll:true});
 }
 
@@ -292,7 +308,7 @@ function showFinal(why){
   }else{
     const rank=me.rank||1;
     nb=!bestRank||rank<bestRank;if(nb){bestRank=rank;try{localStorage.setItem('droptown-bestrank',bestRank)}catch(e){}}
-    head=!me.alive?'飲み込まれた…':rank===1&&aliveHoles().length===1?'最後の1つになった！':'タイムアップ！ 大きさで判定';
+    head=!me.alive?(me.fell?'床から落ちた…':'飲み込まれた…'):rank===1&&aliveHoles().length===1?'最後の1つになった！':'タイムアップ！ 大きさで判定';
     big=rank===1?'1位 勝利！':rank+'位';sub=`${holes.length}つの穴のうち`;
     row=[['飲み込んだ数',cnt],['倒した穴',me.kills],['最大サイズ','Lv'+lvl]];
   }
@@ -391,11 +407,13 @@ function killFx(a,b){ // both sides
 function setDir(h,x,z){const l=Math.hypot(x,z);if(l>.001){h.tx=x/l;h.tz=z/l}}
 function think(h){
   let fx=0,fz=0,th=0,best=null,bs=0;
+  const safe=Math.min(wl,lim)-2;
+  if(Math.abs(h.x)>safe||Math.abs(h.z)>safe){setDir(h,-h.x,-h.z);return}
   for(const o of holes){if(o===h||!o.alive)continue;const dx=o.x-h.x,dz=o.z-h.z,d=Math.hypot(dx,dz)||1;
     if(o.r>h.r*1.15&&d<o.r+h.r+9){const w=1/(d+1);fx-=dx/d*w;fz-=dz/d*w;th++}
     else if(h.r>o.r*1.2&&d<32&&elapsed>12){const s=(o.area+6)*.6/(d+4);if(s>bs){bs=s;best=o}}}
-  if(th){const m=lim-5;if(h.x>m)fx-=.4;if(h.x<-m)fx+=.4;if(h.z>m)fz-=.4;if(h.z<-m)fz+=.4;setDir(h,fx,fz);return}
-  for(const o of objs){if(o.st||o.t==='skull'||o.size>=h.r*.92)continue;const dx=o.x-h.x,dz=o.z-h.z;if(Math.abs(dx)>26||Math.abs(dz)>26||Math.abs(o.x)>lim-1||Math.abs(o.z)>lim-1)continue;
+  if(th){const m=safe-3;if(h.x>m)fx-=.4;if(h.x<-m)fx+=.4;if(h.z>m)fz-=.4;if(h.z<-m)fz+=.4;setDir(h,fx,fz);return}
+  for(const o of objs){if(o.st||o.t==='skull'||o.size>=h.r*.92)continue;const dx=o.x-h.x,dz=o.z-h.z;if(Math.abs(dx)>26||Math.abs(dz)>26||Math.abs(o.x)>safe||Math.abs(o.z)>safe)continue;
     const s=(o.item?2.5:o.a)/(Math.hypot(dx,dz)+3);if(s>bs){bs=s;best=o}}
   const n=(1-h.skill)*3;
   if(best)setDir(h,best.x-h.x+(Math.random()-.5)*n,best.z-h.z+(Math.random()-.5)*n);
@@ -420,16 +438,20 @@ function myInput(){
 }
 function moveHole(h,mx,mz,dt){
   const sp=(mode==='battle'?(7.5+h.r*.7)*(h.kind==='cpu'?.76+h.skill*.16:1):7+h.r*1.2)*(h.dash>0?1.6:1);
-  h.x=Math.max(-lim+.5,Math.min(lim-.5,h.x+mx*sp*dt));h.z=Math.max(-lim+.5,Math.min(lim-.5,h.z+mz*sp*dt));
+  h.x=Math.max(-H2+.5,Math.min(H2-.5,h.x+mx*sp*dt));h.z=Math.max(-H2+.5,Math.min(H2-.5,h.z+mz*sp*dt));
 }
 
 /* ---------- simulation (solo and host) ---------- */
 function simStep(dt){
   left-=dt;elapsed+=dt;
   if(mode==='battle'&&rules.shrink){
-    const s0=rules.time*.6,len=rules.time*.25;
-    if(elapsed>s0){if(!warned){warned=true;shrinkWarn();ev(['sh'])}
-      lim=H2-(H2-14)*Math.min(1,(elapsed-s0)/len);placeDanger(lim)}
+    const s0=rules.time*.4;
+    if(elapsed>s0){
+      if(!nextCut)nextCut=elapsed+3;
+      const minL=Math.max(9,Math.max(...aliveHoles().map(h=>h.r))*1.25);
+      if(elapsed>=nextCut-3&&wl>=lim&&lim>minL+.5){wl=Math.max(minL,lim-6);placeZones();if(!warned){warned=true;shrinkWarn();ev(['sh'])}}
+      if(elapsed>=nextCut&&wl<lim){setLim(wl,true);nextCut=elapsed+7}
+    }
   }
   while(respQ.length&&respQ[0].at<=clock){const q=respQ.shift(),s=spec[q.id];
     if(live.has(q.id)||Math.abs(s.x)>lim-1||Math.abs(s.z)>lim-1)continue;
@@ -446,13 +468,17 @@ function simStep(dt){
     moveHole(h,mx,mz,dt);
     h.mag=Math.max(0,h.mag-dt);h.dash=Math.max(0,h.dash-dt);
   }
+  if(mode==='battle'&&!sd&&left<=60&&rules.time>60){sd=true;sdWarn();ev(['sd'])}
+  if(mode==='battle')for(const h of aliveHoles())if(Math.abs(h.x)>lim||Math.abs(h.z)>lim)fallOut(h);
   if(mode==='battle'&&elapsed>12){
-    const A=aliveHoles();
+    const A=aliveHoles(),need=sd?1.05:1.2;
     for(let i=0;i<A.length;i++)for(let j=i+1;j<A.length;j++){
       const a=A[i],b=A[j];if(!a.alive||!b.alive)continue;
       const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)||.01,big=a.r>=b.r?a:b,sm=big===a?b:a;
-      if(big.r>sm.r*1.2){if(d<big.r-sm.r*.4)kill(big,sm)}
-      else if(d<a.r+b.r){const o=(a.r+b.r-d)*.5*Math.min(1,dt*10),ux=dx/d,uz=dz/d;a.x-=ux*o;a.z-=uz*o;b.x+=ux*o;b.z+=uz*o}
+      if(big.r>sm.r*need){if(d<big.r-sm.r*.4)kill(big,sm)}
+      else if(d<a.r+b.r){
+        const ov=a.r+b.r-d,t=Math.min(sm.area,dt*(ov/sm.r)*(sm.area*.35+3));sm.area-=t;big.area+=t;grow(sm);grow(big);
+        const o=ov*.5*Math.min(1,dt*4),ux=dx/d,uz=dz/d;a.x-=ux*o;a.z-=uz*o;b.x+=ux*o;b.z+=uz*o}
     }
   }
   for(const o of objs){if(o.st!==0)continue;
@@ -471,7 +497,19 @@ function simStep(dt){
   const humans=holes.filter(h=>h.kind!=='cpu'&&h.alive).length;
   if(left<=0||aliveHoles().length<=1||humans===0)endMatch(left<=0?'time':'last');
 }
-function shrinkWarn(){toast('エリアが狭くなる！');tone(440,.3,'sawtooth',.08);tone(440,.3,'sawtooth',.08,0,.4)}
+function sdWarn(){toast('サドンデス！');tone(220,.4,'square',.1);tone(330,.5,'square',.1,0,.35)}
+function fallOut(h){ // sim side: hole left the ground
+  h.alive=false;h.rank=aliveHoles().length+1;ev(['o',h.i,h.rank]);fallFx(h);
+}
+function fallFx(h){
+  h.alive=false;h.fell=true;h.dying=.5;h.lab.style.display='none';h.arw.style.display='none';
+  feed(`${h.name} が落ちた`);hud();
+  if(h===me){tone(400,1,'sawtooth',.15,40);
+    if(net.role==='solo')endMatch('dead');
+    else{spect=true;$('hud').hidden=true;$('fx').hidden=true;
+      overCard('床から落ちた…',h.rank+'位',`${holes.length}つの穴のうち`,false,[['飲み込んだ数',cnt],['倒した穴',me.kills],['最大サイズ','Lv'+lvl]],true)}}
+}
+function shrinkWarn(){toast('床がくずれる！');tone(440,.3,'sawtooth',.08);tone(440,.3,'sawtooth',.08,0,.4)}
 
 /* ---------- client prediction ---------- */
 function clientStep(dt){
@@ -593,6 +631,8 @@ function applySnap(d){
     else if(k==='k'){const a=holes[e[1]],b=holes[e[2]];if(a&&b&&b.alive){b.rank=e[3]|0;killFx(a,b)}}
     else if(k==='fx'){const h=holes[e[1]];if(h)fxShow(h,e[2])}
     else if(k==='sh')shrinkWarn();
+    else if(k==='sd'){sd=true;sdWarn()}
+    else if(k==='o'){const h=holes[e[1]];if(h&&h.alive){h.rank=e[2]|0;fallFx(h)}}
   }
   const H=Array.isArray(d.h)?d.h:[];
   holes.forEach((h,i)=>{const b=i*5;if(b+4>=H.length)return;
@@ -601,13 +641,14 @@ function applySnap(d){
     else{h.nx=x;h.nz=z}
   });
   if(typeof d.tm==='number')left=d.tm;
-  if(typeof d.lim==='number'&&d.lim!==lim){lim=d.lim;placeDanger(lim)}
+  if(typeof d.wl==='number'&&d.wl!==wl){wl=d.wl;placeZones()}
+  if(typeof d.lim==='number'&&d.lim!==lim)setLim(d.lim,d.lim<lim);
   hud();
 }
 function netFlush(){
   const r2=v=>Math.round(v*100)/100;
   const h=[];for(const o of holes)h.push(r2(o.x),r2(o.z),r2(o.rT),o.alive?1:0,(o.mag>0?1:0)|(o.dash>0?2:0));
-  net.send({t:'s',tm:Math.round(left*10)/10,lim:r2(lim),h,ev:net.out});net.out=[];
+  net.send({t:'s',tm:Math.round(left*10)/10,lim:r2(lim),wl:r2(wl),h,ev:net.out});net.out=[];
 }
 function netTick(dt){
   if(net.role==='host'&&matchOn){net.acc+=dt;if(net.acc>=1/15){net.acc=0;netFlush()}}
@@ -661,9 +702,14 @@ function frame(now){
       if(o.y<-(o.h?o.hh+5:o.hh+1)){objs.splice(i,1);fallDone(o)}
     }
   }
+  for(let i=chunks.length-1;i>=0;i--){const c=chunks[i];if(c.delay>0){c.delay-=dt;continue}
+    c.vy-=30*dt;c.m.position.y+=c.vy*dt;c.m.rotation.x+=c.rx*dt;c.m.rotation.z+=c.rz*dt;
+    if(c.m.position.y<-45){scene.remove(c.m);chunks.splice(i,1)}}
+  warnMat.opacity=.25+Math.abs(Math.sin(clock*6))*.35;
   // camera: follow me, or the biggest hole while watching
   let f=me;
   if(!f||(!f.alive&&f.dying<=0)){const A=aliveHoles().sort((a,b)=>b.r-a.r);f=A[0]||{x:0,z:0,r:3}}
+  scene.fog.near=90+f.r*5;scene.fog.far=230+f.r*10;
   if(st==='play'){
     tmpV.set(f.x,13+f.r*3.4,f.z+10.5+f.r*2.9);cam.position.lerp(tmpV,Math.min(1,dt*4));
     camLook.lerp(tmpV.set(f.x,0,f.z-.5),Math.min(1,dt*6));cam.lookAt(camLook);
@@ -687,7 +733,7 @@ function frame(now){
       const a=Math.atan2(vy,vx),m=Math.max(Math.abs(Math.cos(a))/(Wd/2-30),Math.abs(Math.sin(a))/(Ht/2-30));
       const x=Wd/2+Math.cos(a)/m,y=Math.max(76,Ht/2+Math.sin(a)/m);
       h.arw.style.transform=`translate(${x}px,${y}px) rotate(${a}rad)`;
-      h.arw.style.color=h.r>me.r*1.2?'#ff2d55':me.r>h.r*1.2?'#06d6a0':'#ffffff';
+      {const q=sd?1.05:1.2;h.arw.style.color=h.r>me.r*q?'#ff2d55':me.r>h.r*q?'#06d6a0':'#ffffff'}
     }
   }
   ren.render(scene,cam);
@@ -696,4 +742,4 @@ function frame(now){
 rules=STAGE_RULES;srand(Math.random()*1e9|0);genCity();
 requestAnimationFrame(frame);
 window.__game={startSolo,get st(){return st},get role(){return net.role},get objs(){return objs.length},set move(v){[ix,iz]=v},
-  get holes(){return holes.map(h=>[h.name,h.alive,+h.r.toFixed(2),+h.x.toFixed(1),+h.z.toFixed(1)])},skip(s){left-=s;elapsed+=s},get code(){return net.code},get cnt(){return cnt},get items(){return objs.filter(o=>o.item&&!o.st).map(o=>[o.t,+o.x.toFixed(1),+o.z.toFixed(1)])}};
+  get holes(){return holes.map(h=>[h.name,h.alive,+h.r.toFixed(2),+h.x.toFixed(1),+h.z.toFixed(1)])},skip(s){left-=s;elapsed+=s},get code(){return net.code},get zone(){return [+lim.toFixed(1),+wl.toFixed(1)]},get cnt(){return cnt},get items(){return objs.filter(o=>o.item&&!o.st).map(o=>[o.t,+o.x.toFixed(1),+o.z.toFixed(1)])}};
