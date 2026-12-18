@@ -26,6 +26,9 @@ canvas{display:block;width:100vw;height:100vh;height:100dvh}
 #pz i{width:5px;height:16px;border-radius:2px;background:var(--ink)}
 #vac{--g:0%;pointer-events:none;position:fixed;right:18px;bottom:22px;width:78px;height:78px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;font-size:17px;color:var(--ink);
   background:conic-gradient(#3a86ff var(--g),rgba(255,255,255,.75) 0);box-shadow:0 4px 0 rgba(29,23,48,.25);transition:transform .1s}
+#itm{position:fixed;left:18px;bottom:22px;width:78px;height:78px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;font-size:38px;background:#ffc400;box-shadow:0 5px 0 #b38600;animation:vp .7s ease-in-out infinite alternate}
+#itm[hidden]{display:none}
+#itm span{line-height:1}
 #vac span{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:var(--card)}
 #vac.full{animation:vp .7s ease-in-out infinite alternate}
 #vac.full span{background:#3a86ff;color:#fff}
@@ -118,6 +121,7 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
 </div>
 <div id="mis" hidden></div>
 <div id="fx" class="pill" hidden></div>
+<button id="itm" hidden aria-label="アイテムを使う"><span></span></button>
 <div id="vac" hidden aria-label="吸引ゲージ（満タンで自動発動）"><span>吸引</span></div>
 <div id="toast" class="big"></div>
 <div id="combo" class="big"></div>
