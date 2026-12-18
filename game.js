@@ -265,7 +265,7 @@ function fillBlock(b){
   }
 }
 function genCity(key){
-  mapKey=THEMES[key]?key:'town';TH=THEMES[mapKey];applyTheme();
+  mapKey=THEMES[key]?key:'town';TH=THEMES[mapKey];applyTheme();cutClear();
   for(const o of objs)scene.remove(o.m);objs=[];live.clear();spec=[];totalV=0;
   const blocks=[],spc=new Map();
   for(const [t,n] of TH.special)for(let k=0;k<n;){const c=(1+rnd()*(N-2)|0)*N+(1+rnd()*(N-2)|0);if(!spc.has(c)){spc.set(c,t);k++}}
@@ -431,19 +431,20 @@ function setupMatch(o){
   o.names.forEach((n,i)=>makeHole(HCOL[i%HCOL.length],n,i===o.myIdx?'me':'net'));
   const SK=[[.1,.4],[.3,.65],[.6,.95]][rules.cpuLv??1];
   for(let i=0;i<rules.cpu;i++){const h=makeHole(HCOL[(o.names.length+i)%HCOL.length],CPU_NAMES[i%CPU_NAMES.length],net.role==='client'?'net':'cpu');h.skill=SK[0]+Math.random()*(SK[1]-SK[0])}
-  holes.forEach((h,i)=>{const s=mode==='stage'?[roadC(2),roadC(2)]:spots[i%spots.length];h.x=h.nx=s[0];h.z=h.nz=s[1];h.g.position.set(h.x,0,h.z);h.g.scale.set(h.r,1,h.r)});
+  holes.forEach((h,i)=>{const s=mode==='stage'||mode==='cut'?[roadC(2),roadC(2)]:spots[i%spots.length];h.x=h.nx=s[0];h.z=h.nz=s[1];h.g.position.set(h.x,0,h.z);h.g.scale.set(h.r,1,h.r)});
   me=holes[o.myIdx];
   matchOn=true;st='play';cd=mode==='battle'?3:0;
   show(null);$('hud').hidden=false;$('mis').hidden=mode!=='stage';$('pz').hidden=false;$('alive').hidden=mode!=='battle';
   $('time').textContent=fmt(Math.ceil(left));
   cam.position.set(me.x,16,me.z+14);camLook.set(me.x,0,me.z);
-  if(isSim())for(let i=0;i<itemTarget();i++)spawnItem();
-  if(cd)toast('3');else{toast(mode==='stage'?STAGES[stageIdx].name:'スタート！');tone(520,.12,'square',.08);tone(780,.2,'square',.08,0,.12)}
+  if(mode==='cut')cutSetup();
+  if(isSim()&&mode!=='cut')for(let i=0;i<itemTarget();i++)spawnItem();
+  if(cd)toast('3');else{toast(mode==='stage'?STAGES[stageIdx].name:mode==='cut'?'線で囲んで落とせ！':'スタート！');tone(520,.12,'square',.08);tone(780,.2,'square',.08,0,.12)}
   hud();
 }
 function startStage(i){if(!unlocked(i))return;audio();stageIdx=i;net.role='solo';const S=STAGES[i];
   setupMatch({mode:'stage',rules:{...STAGE_RULES,time:S.time,map:S.map},seed:1000+i*7919,names:['あなた'],myIdx:0})}
-function startSolo(m){if(m==='stage')return startStage(stageIdx);audio();net.role='solo';setupMatch({mode:m,rules:m==='stage'?STAGE_RULES:{...readRules()},seed:Math.random()*1e9|0,names:['あなた'],myIdx:0})}
+function startSolo(m){if(m==='stage')return startStage(stageIdx);if(m==='cut')return startCut();audio();net.role='solo';setupMatch({mode:m,rules:m==='stage'?STAGE_RULES:{...readRules()},seed:Math.random()*1e9|0,names:['あなた'],myIdx:0})}
 function toTitle(to){
   leaveNet();matchOn=false;paused=false;st='title';rules=STAGE_RULES;srand(Math.random()*1e9|0);genCity(to==='stages'?STAGES[stageIdx].map:MAPK[Math.random()*MAPK.length|0]);clearHoles();clearChunks();wl=H2;setLim(H2,false);
   $('hud').hidden=true;$('mis').hidden=true;$('fx').hidden=true;$('stick').style.display='none';pointer=null;
@@ -458,7 +459,7 @@ function pauseOpen(){
   $('pzQuit').textContent=!solo?'部屋を出る':mode==='stage'?'ステージ選択へ':'タイトルへ';show('pause');$('pzGo').focus({preventScroll:true});
 }
 function pauseClose(){if($('pause').hidden)return;paused=false;show(null)}
-function retry(){paused=false;if(mode==='stage')startStage(stageIdx);else startSolo('battle')}
+function retry(){paused=false;if(mode==='stage')startStage(stageIdx);else startSolo(mode)}
 $('vac').onclick=pressVac;$('pz').onclick=pauseOpen;$('pzGo').onclick=pauseClose;$('pzRe').onclick=retry;
 $('pzQuit').onclick=()=>{paused=false;toTitle(net.role==='solo'&&mode==='stage'?'stages':'')};
 addEventListener('visibilitychange',()=>{if(document.hidden&&net.role==='solo')pauseOpen()});
@@ -475,7 +476,10 @@ function showFinal(why){
   st='over';$('hud').hidden=true;$('mis').hidden=true;$('fx').hidden=true;$('stick').style.display='none';pointer=null;$('combo').style.opacity=0;
   for(const h of holes){h.lab.style.display='none';h.arw.style.display='none'}
   let nb=false,head,big,sub,row;
-  if(mode==='stage'){
+  if(mode==='cut'){
+    const p=Math.round(eatV/totalV*1000)/10;nb=p>cutHi;if(nb){cutHi=p;try{localStorage.setItem('droptown-cutbest',cutHi)}catch(e){}}
+    head='タイムアップ！ 街の';big=p+'%';sub='を落とした';row=[['落とした数',cnt],['一気に落とした',cutBest],['ベスト',cutHi+'%']];
+  }else if(mode==='stage'){
     const S=STAGES[stageIdx],n=mis.filter(m=>m.c>=m.n).length;nb=n>(stars[stageIdx]|0);
     if(nb){stars[stageIdx]=n;try{localStorage.setItem('droptown-stars',JSON.stringify(stars))}catch(e){}}
     head=n===3?'パーフェクト！':n?'ステージクリア！':'ざんねん… ★1つで次へ進めるよ';big=starStr(n);
@@ -490,7 +494,7 @@ function showFinal(why){
   }
   overCard(head,big,sub,nb,row,false);
   if(mode==='stage'){$('next').hidden=!(stageIdx+1<STAGES.length&&unlocked(stageIdx+1));$('toTitle').textContent='ステージ選択'}
-  if(mode==='stage'?mis.some(m=>m.c>=m.n):me.rank===1){tone(523,.15,'triangle',.15);tone(659,.15,'triangle',.15,0,.15);tone(784,.4,'triangle',.18,0,.3)}
+  if(mode==='cut'||(mode==='stage'?mis.some(m=>m.c>=m.n):me.rank===1)){tone(523,.15,'triangle',.15);tone(659,.15,'triangle',.15,0,.15);tone(784,.4,'triangle',.18,0,.3)}
   else{tone(392,.2,'triangle',.15);tone(330,.2,'triangle',.15,0,.2);tone(262,.5,'triangle',.18,0,.4)}
   showBest();
 }
@@ -505,6 +509,7 @@ function overCard(head,big,sub,nb,row,watching){
   setTimeout(()=>{if(st==='over'||spect)show('over')},watching?900:500);
 }
 $('bStage').onclick=()=>{audio();openStages()};
+$('bCut').onclick=startCut;
 $('bBack3').onclick=()=>show('title');
 $('next').onclick=()=>startStage(stageIdx+1);
 $('bBattle').onclick=()=>{$('rulesHome').append($('rules'));$('rules').removeAttribute('aria-disabled');paintRules(uiRules);show('setup')};
@@ -884,6 +889,128 @@ function netTick(dt){
   }
 }
 
+/* ---------- CUT mode (prototype): draw a line, enclose ground, the enclosed piece falls ---------- */
+const G=1.5,GN=Math.ceil(W/G),GC=GN*GN,gidx=(x,z)=>Math.max(0,Math.min(GN-1,Math.floor((z+H2)/G)))*GN+Math.max(0,Math.min(GN-1,Math.floor((x+H2)/G)));
+const cx_=i=>-H2+(i%GN+.5)*G,cz_=i=>-H2+((i/GN|0)+.5)*G;
+const grid=new Uint8Array(GC),lab=new Int32Array(GC),bfs=new Int32Array(GC); // 0 ground, 1 line, 2 gone
+let trail=[],trailAt=new Int32Array(GC).fill(-1),cutLast=-1,cutBest=0,cutCars=[],cutCol=null,cutFlash=0;
+let cutHi=0;try{cutHi=+localStorage.getItem('droptown-cutbest')||0}catch(e){}
+const _m4=new THREE.Matrix4(),_c3=new THREE.Color();
+const tileGeo=new THREE.PlaneGeometry(G,G).rotateX(-Math.PI/2);
+const pitIM=new THREE.InstancedMesh(tileGeo,stMat,GC);pitIM.count=0;pitIM.renderOrder=-1;pitIM.frustumCulled=false;scene.add(pitIM);
+const lineMat=new THREE.MeshBasicMaterial({color:0xff4d8d,transparent:true,opacity:.9,depthWrite:false});
+const lineIM=new THREE.InstancedMesh(new THREE.PlaneGeometry(G*.9,G*.9).rotateX(-Math.PI/2),lineMat,GC);lineIM.count=0;lineIM.frustumCulled=false;scene.add(lineIM);
+const abyss=new THREE.Mesh(new THREE.PlaneGeometry(900,900).rotateX(-Math.PI/2),new THREE.MeshBasicMaterial({color:0x0d0818,fog:false}));abyss.position.y=-30;scene.add(abyss);
+const WD=5,wallGeo2=new THREE.PlaneGeometry(G,WD).translate(0,-WD/2,0);
+{const p=wallGeo2.attributes.position,a=new Float32Array(p.count*3),top=new THREE.Color('#7a5a3c'),bot=new THREE.Color('#0d0818');
+ for(let i=0;i<p.count;i++){_c3.copy(top).lerp(bot,Math.min(1,-p.getY(i)/WD*1.3));a.set([_c3.r,_c3.g,_c3.b],i*3)}wallGeo2.setAttribute('color',new THREE.BufferAttribute(a,3))}
+const wallIM=new THREE.InstancedMesh(wallGeo2,new THREE.MeshBasicMaterial({vertexColors:true,side:THREE.DoubleSide,fog:false}),GC);wallIM.count=0;wallIM.frustumCulled=false;scene.add(wallIM);
+const _q2=new THREE.Quaternion(),_v3=new THREE.Vector3(),_s1=new THREE.Vector3(1,1,1);
+function wallsBuild(){wallIM.count=0;
+  for(let i=0;i<GC;i++){if(grid[i]!==2)continue;const x=cx_(i),z=cz_(i),n=nb4(i);
+    for(let k=0;k<4;k++){const j=n[k];if(j>=0&&grid[j]===2)continue;if(wallIM.count>=GC)return;
+      const [ox,oz,ry]=[[-G/2,0,Math.PI/2],[G/2,0,Math.PI/2],[0,-G/2,0],[0,G/2,0]][k];
+      _q2.setFromAxisAngle(Y_AX,ry);_m4.compose(_v3.set(x+ox,0,z+oz),_q2,_s1);wallIM.setMatrixAt(wallIM.count++,_m4)}}
+  wallIM.instanceMatrix.needsUpdate=true}
+const CH_N=2500,chIM=new THREE.InstancedMesh(new THREE.BoxGeometry(G*.98,.9,G*.98),new THREE.MeshLambertMaterial(),CH_N);chIM.count=0;chIM.frustumCulled=false;scene.add(chIM);
+let chs=[];
+const cutter=new THREE.Group();{const pink=new THREE.MeshLambertMaterial({color:0xff4d8d,emissive:0x5a0a2a});
+  const c=new THREE.Mesh(new THREE.ConeGeometry(.55,1.3,12).rotateX(Math.PI),pink);c.position.y=.9;cutter.add(c);
+  const r=new THREE.Mesh(new THREE.TorusGeometry(.75,.12,6,20).rotateX(Math.PI/2),new THREE.MeshLambertMaterial({color:0xffffff}));r.position.y=.25;cutter.add(r);cutter.userData.ring=r}
+cutter.visible=false;scene.add(cutter);
+const VEH=new Set(['car','taxi','bus','truck','tractor','forklift']);
+function cutClear(){grid.fill(0);trail=[];trailAt.fill(-1);pitIM.count=0;wallIM.count=0;lineIM.count=0;chIM.count=0;chs=[];cutCars=[];cutLast=-1;cutter.visible=false}
+function pitAdd(i){_m4.makeTranslation(cx_(i),.02,cz_(i));pitIM.setMatrixAt(pitIM.count++,_m4);pitIM.instanceMatrix.needsUpdate=true}
+function lineDraw(){lineIM.count=0;for(const i of trail){_m4.makeTranslation(cx_(i),.05,cz_(i));lineIM.setMatrixAt(lineIM.count++,_m4)}lineIM.instanceMatrix.needsUpdate=true}
+function startCut(){
+  audio();net.role='solo';
+  setupMatch({mode:'cut',rules:{...STAGE_RULES,time:75,map:'random',magnet:false,dash:false,skull:false,clock:false,big:false,weight:false,gold:true},seed:Math.random()*1e9|0,names:['あなた'],myIdx:0});
+}
+function cutSetup(){ // called from setupMatch when mode==='cut'
+  cutClear();cutBest=0;cutFlash=0;
+  me.g.visible=false;me.r=me.rT=3.4;cutter.visible=true;cutter.position.set(me.x,0,me.z);
+  // ground colour per cell, for the falling slabs
+  const im=gx.getImageData(0,0,2048,2048).data;cutCol=new Float32Array(GC*3);
+  for(let i=0;i<GC;i++){const p=(Math.min(2047,px(cz_(i))|0)*2048+Math.min(2047,px(cx_(i))|0))*4;_c3.setRGB(im[p]/255,im[p+1]/255,im[p+2]/255,THREE.SRGBColorSpace);cutCol[i*3]=_c3.r;cutCol[i*3+1]=_c3.g;cutCol[i*3+2]=_c3.b}
+  // traffic: vehicles standing in a road lane start driving
+  for(const o of objs){if(!VEH.has(o.t))continue;const s=spec[o.id],dx=Math.cos(s.ry),dz=-Math.sin(s.ry);
+    const onRoad=Math.abs(dx)>.9?Array.from({length:N+1},(_,k)=>roadC(k)).some(c=>Math.abs(o.z-c)<2):Math.abs(dz)>.9&&Array.from({length:N+1},(_,k)=>roadC(k)).some(c=>Math.abs(o.x-c)<2);
+    if(onRoad&&Math.random()<.45){const v=2.6+Math.random()*1.8;o.vx=Math.round(dx)*v;o.vz=Math.round(dz)*v;cutCars.push(o)}}
+  $('lv').textContent='0%';
+}
+const nb4=i=>{const x=i%GN,z=i/GN|0;return[x>0?i-1:-1,x<GN-1?i+1:-1,z>0?i-GN:-1,z<GN-1?i+GN:-1]};
+const edgeCell=i=>{const x=i%GN,z=i/GN|0;if(x===0||z===0||x===GN-1||z===GN-1)return true;return nb4(i).some(j=>j>=0&&grid[j]===2)};
+function tryCut(){
+  // label ground components (line and pits block); keep the biggest one touching the map edge, drop the rest
+  lab.fill(-1);let n=0,keep=-1,keepSz=-1,keepAny=-1,anySz=-1;const sz=[];
+  for(let s=0;s<GC;s++){if(grid[s]!==0||lab[s]>=0)continue;let h=0,t=0,edge=false;bfs[t++]=s;lab[s]=n;
+    while(h<t){const i=bfs[h++],x=i%GN,z=i/GN|0;if(x===0||z===0||x===GN-1||z===GN-1)edge=true;
+      for(const j of nb4(i))if(j>=0&&grid[j]===0&&lab[j]<0){lab[j]=n;bfs[t++]=j}}
+    sz.push(t);if(edge&&t>keepSz){keepSz=t;keep=n}if(t>anySz){anySz=t;keepAny=n}n++}
+  if(keep<0)keep=keepAny;
+  const drop=new Uint8Array(GC);let cells=0;
+  for(let i=0;i<GC;i++)if(grid[i]===0&&lab[i]!==keep){drop[i]=1;grid[i]=2;pitAdd(i);cells++}
+  for(const i of trail){grid[i]=0;trailAt[i]=-1}trail=[];lineDraw();
+  if(!cells)return;
+  wallsBuild();
+  // slabs + everything standing on them falls
+  const pcx=me.x,pcz=me.z;
+  for(let i=0;i<GC&&chs.length<CH_N;i++)if(drop[i]){const d=Math.hypot(cx_(i)-pcx,cz_(i)-pcz);chs.push({i,y:-.46,vy:0,delay:Math.min(.6,d*.012)+Math.random()*.08,rx:(Math.random()-.5)*2,rz:(Math.random()-.5)*2,a:0})}
+  let got=0,val=0;
+  for(const o of objs){if(o.st)continue;const i=gidx(o.x,o.z);if(!drop[i])continue;
+    startFall(o,null);o.vy=-Math.random()*2;if(o.item)continue;got++;val+=o.val;eatV+=o.val;cnt++}
+  cutBest=Math.max(cutBest,got);
+  const big=Math.min(1,cells/600);shake=Math.min(1.6,shake+.25+big*1.2);if(cells>60)hitstop=Math.max(hitstop,.05+big*.08);
+  tone(90,.6,'sawtooth',.12+big*.1,40);
+  for(let k=0;k<Math.min(got,14);k++){const semi=[0,2,4,7,9][k%5]+12*Math.floor(k/5);tone(520*Math.pow(2,semi/12),.12,'triangle',.12,0,.05+k*.06)}
+  if(got>=8){const c=$('combo');c.textContent=`${got}コ まとめて落とした！`;c.style.opacity=1;comboT=1.6}
+  if(got>=25)toast('ごっそり！');
+}
+function cutBreak(){ // a car ran over the line
+  for(const i of trail){grid[i]=0;trailAt[i]=-1}trail=[];lineDraw();cutFlash=.5;shake=Math.max(shake,.5);
+  toast('線を切られた！');tone(200,.25,'square',.1,90);
+}
+function cutEnter(c){cutLast=c;
+  if(grid[c]===1){if(trailAt[c]<trail.length-3)tryCut();return} // closed a loop
+  if(grid[c]!==0)return;
+  if(edgeCell(c)){if(trail.length>=2){grid[c]=1;trailAt[c]=trail.length;trail.push(c);tryCut()}else{for(const i of trail){grid[i]=0;trailAt[i]=-1}trail=[];lineDraw()}return}
+  grid[c]=1;trailAt[c]=trail.length;trail.push(c);lineDraw();if(trail.length%3===0)tone(900+trail.length*4,.03,'square',.025);
+}
+function cutStep(dt){
+  left-=dt;elapsed+=dt;
+  // move the cutter; it cannot step into a pit
+  let [mx,mz]=myInput();const sp=10.5*dt;
+  const nx=Math.max(-H2+.3,Math.min(H2-.3,me.x+mx*sp)),nz=Math.max(-H2+.3,Math.min(H2-.3,me.z+mz*sp));
+  if(grid[gidx(nx,me.z)]!==2)me.x=nx;if(grid[gidx(me.x,nz)]!==2)me.z=nz;
+  const c=gidx(me.x,me.z);
+  if(c!==cutLast){
+    if(cutLast>=0&&c%GN!==cutLast%GN&&(c/GN|0)!==(cutLast/GN|0))cutEnter((cutLast/GN|0)*GN+c%GN); // keep the line 4-connected
+    cutEnter(c)}
+  // traffic
+  for(const o of cutCars){if(o.st)continue;
+    o.x+=o.vx*dt;o.z+=o.vz*dt;if(o.x>H2)o.x-=W;if(o.x<-H2)o.x+=W;if(o.z>H2)o.z-=W;if(o.z<-H2)o.z+=W;
+    o.m.position.x=o.x;o.m.position.z=o.z;
+    const ci=gidx(o.x,o.z),l=Math.hypot(o.vx,o.vz)||1,fi=gidx(o.x+o.vx/l*o.size*.8,o.z+o.vz/l*o.size*.8);
+    if(grid[ci]===2){startFall(o,null);eatV+=o.val;cnt++;tone(300,.2,'triangle',.1,120);continue}
+    if(grid[fi]===1||grid[ci]===1){cutBreak()}
+  }
+  if(left<=0)endMatch('time');
+}
+function cutVisual(dt){
+  if(mode!=='cut'||!me)return;
+  cutter.position.set(me.x,0,me.z);cutter.userData.ring.rotation.y+=dt*8;cutter.children[0].position.y=.9+Math.sin(clock*8)*.12;
+  lineMat.opacity=cutFlash>0?(Math.sin(clock*40)>0?.2:.9):.75+Math.sin(clock*10)*.2;cutFlash=Math.max(0,cutFlash-dt);
+  lineMat.color.set(trail.length>40?0xffbe0b:0xff4d8d);
+  let k=0;
+  for(const c of chs){if(c.delay>0){c.delay-=dt}else{c.vy-=26*dt;c.y+=c.vy*dt;c.a+=dt}
+    if(c.y<-28)continue;
+    _m4.makeRotationFromEuler(new THREE.Euler(c.rx*c.a,0,c.rz*c.a));_m4.setPosition(cx_(c.i),c.y,cz_(c.i));chIM.setMatrixAt(k,_m4);
+    _c3.setRGB(cutCol[c.i*3],cutCol[c.i*3+1],cutCol[c.i*3+2]);chIM.setColorAt(k,_c3);k++}
+  if(k===0&&chs.length)chs=[];
+  chIM.count=k;chIM.instanceMatrix.needsUpdate=true;if(chIM.instanceColor)chIM.instanceColor.needsUpdate=true;
+  if(st==='play'){const p=totalV?eatV/totalV*100:0;$('lv').textContent=(p<10?p.toFixed(1):Math.floor(p))+'%'}
+}
+
 /* ---------- airflow streaks spiralling into my hole ---------- */
 const SW_N=64,swPos=new Float32Array(SW_N*6),swCol=new Float32Array(SW_N*6),swP=[],Y_AX=new THREE.Vector3(0,1,0);
 const swGeo=new THREE.BufferGeometry();swGeo.setAttribute('position',new THREE.BufferAttribute(swPos,3));swGeo.setAttribute('color',new THREE.BufferAttribute(swCol,3));
@@ -891,7 +1018,7 @@ const swirlMesh=new THREE.LineSegments(swGeo,new THREE.LineBasicMaterial({vertex
 swirlMesh.frustumCulled=false;swirlMesh.renderOrder=5;scene.add(swirlMesh);
 for(let i=0;i<SW_N;i++)swP.push({a:Math.random()*6.28,r:1.2+Math.random()*1.5,m:2.7});
 function swirl(dt){
-  const h=me,on=st==='play'&&h&&h.alive;swirlMesh.visible=!!on;if(!on)return;
+  const h=me,on=st==='play'&&mode!=='cut'&&h&&h.alive;swirlMesh.visible=!!on;if(!on)return;
   const boost=h.vac>0?1:h.mag>0?.6:0,n=boost?SW_N:SW_N/2|0,amp=.28+boost*.7,R=h.r,cc=h.vac>0?VACC:h.mag>0?MAGC:h.base;
   for(let i=0;i<SW_N;i++){const p=swP[i],j=i*6;
     if(i>=n){swCol.fill(0,j,j+6);continue}
@@ -915,7 +1042,7 @@ function frame(now){
   if(hitstop>0){hitstop-=dt;dt*=.06}clock+=dt;
   if(st==='play'&&matchOn){
     if(cd>0){const b=Math.ceil(cd);cd-=dt;const a=Math.ceil(cd);if(a!==b){if(a>0){toast(String(a));tone(520,.1,'square',.07)}else{toast(mode==='battle'?'最後まで生き残れ！':'スタート！');tone(780,.25,'square',.08)}}}
-    else if(isSim())simStep(dt);else clientStep(dt);
+    else if(mode==='cut')cutStep(dt);else if(isSim())simStep(dt);else clientStep(dt);
     const s=Math.max(0,Math.ceil(left));$('time').textContent=fmt(s);$('time').classList.toggle('hurry',left<10);
     if(left<10&&s!==lastTick&&s>0&&cd<=0){lastTick=s;tone(880,.06,'square',.05)}
   }
@@ -931,12 +1058,12 @@ function frame(now){
     h.rim.material.opacity=fxOn?.75+Math.sin(clock*20)*.25:.75+Math.sin(clock*6+h.i)*.15;
   }
   if(me&&me.alive&&st==='play'){
-    const L=lvOf(me.rT/(me.big>0?BIGK:1));if(L>lvl){lvl=L;toast('サイズアップ！');tone(660,.1,'square',.09);tone(990,.22,'square',.09,0,.1);hud()}
+    const L=mode==='cut'?1:lvOf(me.rT/(me.big>0?BIGK:1));if(L>lvl){lvl=L;toast('サイズアップ！');tone(660,.1,'square',.09);tone(990,.22,'square',.09,0,.1);hud()}
     const f=[me.vac>0?'バキューム':'',me.mag>0?'磁石':'',me.dash>0?'ダッシュ':'',me.big>0?'ビッグ':'',me.wt>0?'おもり':''].filter(Boolean).join('・');$('fx').hidden=!f;$('fx').textContent=f;
   }
-  {const vb=$('vac'),on=st==='play'&&!spect&&!!me&&me.alive;vb.hidden=!on;
+  {const vb=$('vac'),on=st==='play'&&mode!=='cut'&&!spect&&!!me&&me.alive;vb.hidden=!on;
     if(on){const g=me.vac>0?1:me.gauge;vb.style.setProperty('--g',(g*100).toFixed(1)+'%');vb.classList.toggle('full',me.gauge>=1&&!me.vac);vb.classList.toggle('on',me.vac>0)}}
-  swirl(dt);
+  swirl(dt);cutVisual(dt);
   MAT_E.emissiveIntensity=.24+Math.sin(clock*5)*.1;
   if(comboT>0){comboT-=dt;if(comboT<=0){combo=0;$('combo').style.opacity=0}}
   // objects: visuals + falling
@@ -955,7 +1082,7 @@ function frame(now){
         }
         if(hide)want=1;
       }
-      if(!want&&!o.gold&&st==='play'&&me&&me.alive){ // edible and worth it: glow softly
+      if(!want&&!o.gold&&st==='play'&&mode!=='cut'&&me&&me.alive){ // edible and worth it: glow softly
         const R=me.rT;if(o.size<R*.92&&o.size>=R*.4){const dx=o.x-me.x,dz=o.z-me.z,M=R*5+12;if(dx<M&&dx>-M&&dz<M&&dz>-M)want=2}}
       if(want!==(o.mw|0)){o.mw=want;o.m.material=want===1?(o.gold?GOLD_F:MAT_F):want===2?MAT_E:(o.gold?GOLD:MAT)}
       if(st==='play'&&matchOn&&!isSim())tipUpdate(o,dt); // clients: lean visually, the host decides the drop
@@ -1010,5 +1137,5 @@ function frame(now){
 }
 rules=STAGE_RULES;srand(Math.random()*1e9|0);genCity(MAPK[Math.random()*MAPK.length|0]);
 requestAnimationFrame(frame);
-window.__game={pressVac,get gauge(){return me&&me.gauge},fillAll(){for(const h of holes)h.gauge=1},get vacs(){return holes.map(h=>+(h.vac>0))},startSolo,startStage,get mis(){return mis.map(m=>[m.l,m.c,m.n])},get paused(){return paused},types(){const c={};for(const o of objs)if(!o.st)c[o.t]=(c[o.t]||0)+1;return c},get map(){return mapKey},get me(){return me&&[me.x,me.z,me.r,left]},list(){return objs.filter(o=>!o.st).map(o=>[o.t,o.x,o.z,o.size])},get st(){return st},get role(){return net.role},get objs(){return objs.length},set move(v){[ix,iz]=v},
+window.__game={startCut,get trail(){return [trail.length,me&&+me.x.toFixed(1),me&&+me.z.toFixed(1),cutLast]},get grid(){let a=[0,0,0];for(const v of grid)a[v]++;return a},pressVac,get gauge(){return me&&me.gauge},fillAll(){for(const h of holes)h.gauge=1},get vacs(){return holes.map(h=>+(h.vac>0))},startSolo,startStage,get mis(){return mis.map(m=>[m.l,m.c,m.n])},get paused(){return paused},types(){const c={};for(const o of objs)if(!o.st)c[o.t]=(c[o.t]||0)+1;return c},get map(){return mapKey},get me(){return me&&[me.x,me.z,me.r,left]},list(){return objs.filter(o=>!o.st).map(o=>[o.t,o.x,o.z,o.size])},get st(){return st},get role(){return net.role},get objs(){return objs.length},set move(v){[ix,iz]=v},
   get holes(){return holes.map(h=>[h.name,h.alive,+h.r.toFixed(2),+h.x.toFixed(1),+h.z.toFixed(1)])},skip(s){left-=s;elapsed+=s},get code(){return net.code},get zone(){return [+lim.toFixed(1),+wl.toFixed(1)]},get cnt(){return cnt},get items(){return objs.filter(o=>o.item&&!o.st).map(o=>[o.t,+o.x.toFixed(1),+o.z.toFixed(1)])}};
