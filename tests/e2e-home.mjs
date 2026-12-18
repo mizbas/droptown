@@ -5,9 +5,10 @@ const URL=process.argv[2]||'http://127.0.0.1:8765/';
 const fail=m=>{console.error('FAIL: '+m);process.exitCode=1};
 const sum=o=>Object.values(o||{}).reduce((a,b)=>a+b,0);
 const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']});
-const newPage=async(home)=>{const ctx=await b.newContext({viewport:{width:600,height:800}}),p=await ctx.newPage();p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));
+const newPage=async(home,wait=1200)=>{const ctx=await b.newContext({viewport:{width:600,height:800}}),p=await ctx.newPage();p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));
   if(home)await p.addInitScript(h=>localStorage.setItem('droptown-home',h),JSON.stringify(home));
-  await p.goto(URL+'?t='+Date.now());await p.waitForTimeout(1200);return p};
+  await p.addInitScript(()=>{window.__fallMax=0;const iv=setInterval(()=>{if(window.__game)window.__fallMax=Math.max(__fallMax,__game.homeInfo.falling)},50);setTimeout(()=>clearInterval(iv),6000)});
+  await p.goto(URL+'?t='+Date.now());await p.waitForTimeout(wait);return p};
 const stored=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('droptown-home')||'{}'));
 const steer=()=>{const g=__game,[x,z,R]=g.me;let best=null,bs=0;for(const [t,ox,oz,s] of g.list()){if(s>=R*.9||t==='skull'||t==='weight')continue;const sc=(s*s+.05)/(Math.hypot(ox-x,oz-z)+2);if(sc>bs){bs=sc;best=[ox-x,oz-z]}}
   if(best){const l=Math.hypot(...best)||1;g.move=[best[0]/l,best[1]/l]}};
@@ -39,6 +40,19 @@ const play=async(p,ms)=>{await p.evaluate(()=>__game.startStage(0));for(let t=0;
   if(!bi||bi.placed!==40||bi.walkers>60)fail('huge stock: '+JSON.stringify(bi));
   for(const x of[p,q,r])if(x.errs.length)fail('page errors: '+x.errs.join(' | '));
   console.log('task3',JSON.stringify(info),JSON.stringify(bi));
+}
+// --- Task 4: new arrivals fall into the town
+{const st={cow:5,sheep:5,fence:10};
+  for(const c of b.contexts())await c.close();  // earlier pages would eat the CPU and stretch page load
+  const p=await newPage({v:1,stock:st,seen:{}},300);
+  const f0=await p.evaluate(()=>window.__fallMax);if(!(f0>0))fail('nothing falling at start: '+f0);
+  let saw=false;for(let t=0;t<3000;t+=100){const s=await p.evaluate(()=>document.getElementById('toast').textContent+'|'+document.getElementById('toast').classList.contains('on'));if(s==='牧場 完成！|true')saw=true;await p.waitForTimeout(100)}
+  if(!saw)fail('no 牧場 完成！ toast');
+  const f1=await p.evaluate(()=>__game.homeInfo.falling);if(f1!==0)fail('still falling after 3s: '+f1);
+  const s=await stored(p);if(JSON.stringify(s.seen)!==JSON.stringify(s.stock))fail('seen not synced: '+JSON.stringify(s));
+  const q=await newPage({v:1,stock:st,seen:st},300);const g=await q.evaluate(()=>__game.homeInfo.falling);if(g!==0)fail('replayed seen items: '+g);
+  for(const x of[p,q])if(x.errs.length)fail('page errors: '+x.errs.join(' | '));
+  console.log('task4 falling',f0,'toast',saw);
 }
 await b.close();
 if(!process.exitCode)console.log('ok');

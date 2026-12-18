@@ -324,19 +324,20 @@ const PLOT_SLOTS=(()=>{
 })();
 const PLOT_COL={houses:'#a9dc8c',park:'#86cf6d',shops:'#e7e0d2',farm:'#9a7448',symbol:'#d9c8ff',ranch:'#9bd66f',port:'#3f8fd6',fun:'#ffd6e8',city:'#d8d2c6'};
 for(const k in PLOT_COL)BLK['ok_'+k]=PLOT_COL[k];BLK.plot='#7a6450';BLK.empty='#4d3c30';
-let homeSigns=[],walkers=[],homePlaced=0,homeDone=[];
+let homeSigns=[],walkers=[],homePlaced=0,homeDone=[],falls=[],newDone=[];
 function signMat(text,ok){
   const c=document.createElement('canvas');c.width=256;c.height=72;const g=c.getContext('2d');
   g.fillStyle=ok?'#06d6a0':'rgba(29,23,48,.75)';g.beginPath();g.roundRect(4,4,248,64,32);g.fill();
   g.fillStyle='#fff';g.font='bold 34px "M PLUS Rounded 1c",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(text,128,38);
   const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return new THREE.SpriteMaterial({map:t,transparent:true,fog:false});
 }
-function clearHomeDeco(){for(const s of homeSigns){scene.remove(s);s.material.map.dispose();s.material.dispose()}homeSigns=[];walkers=[]}
+function clearHomeDeco(){for(const s of homeSigns){scene.remove(s);s.material.map.dispose();s.material.dispose()}homeSigns=[];walkers=[];falls=[];newDone=[]}
 function genHome(home){
   mapKey='home';TH=THEMES.home;applyTheme();cutClear();clearHomeDeco();
   for(const o of objs)scene.remove(o.m);objs=[];live.clear();spec=[];totalV=0;
   const keep=rules;rules={...STAGE_RULES,gold:false};srand(777);
-  const plots=allocate(home),blocks=[];
+  const plots=allocate(home),before=allocate({stock:home.seen}),blocks=[];
+  newDone=plots.filter((p,i)=>p.done&&!before[i].done).map(p=>p.name);
   for(let i=0;i<N;i++)for(let j=0;j<N;j++){const inner=i>0&&i<4&&j>0&&j<4,p=inner?plots[(j-1)*3+(i-1)]:null;
     blocks.push({x:blockX(i),z:blockX(j),type:p?(p.done?'ok_'+p.id:'plot'):'empty',p})}
   drawGround(blocks);
@@ -344,7 +345,10 @@ function genHome(home){
   const lm=LANDMARK_ORDER.find(t=>(home.stock[t]||0)>0);
   for(const b of blocks){if(!b.p)continue;const cx=b.x+BS/2,cz=b.z+BS/2,S=PLOT_SLOTS[b.p.id];
     for(const [t,n] of Object.entries(b.p.have)){const type=t==='landmark'?lm:t;
-      for(let k=0;k<n;k++){const [x,z,ry]=S[t][k];addSpec(type,cx+x,cz+z,ry);homePlaced++}}
+      const old=before[plots.indexOf(b.p)].have[t]||0;
+      for(let k=0;k<n;k++){const [x,z,ry]=S[t][k],id=addSpec(type,cx+x,cz+z,ry);homePlaced++;
+        // things that arrived since the last visit drop in from the sky (at most 80 per show)
+        if(k>=old&&falls.length<80){const o=live.get(id);falls.push({o,y:0,vy:0,delay:0})}}}
     const sp=new THREE.Sprite(signMat(b.p.done?b.p.name+' ✓':b.p.name,b.p.done));sp.scale.set(6,1.7,1);sp.position.set(cx,b.p.id==='symbol'?20:9,cz-BS/2+1.5);scene.add(sp);homeSigns.push(sp)}
   // residents stroll along the paths between the plots
   const nW=Math.min(60,residents(home));
@@ -352,6 +356,19 @@ function genHome(home){
     const id=addSpec('person',along?s:line+off,along?line+off:s,along?0:Math.PI/2);const o=live.get(id);
     walkers.push({o,along,dir:rnd()<.5?-1:1,sp:.9+rnd()*.8})}
   rules=keep;
+  falls.forEach((f,k)=>{f.t=null;f.d=.5+k/Math.max(1,falls.length)*1.3;f.h=26+rnd()*8;f.o.m.visible=false});
+  if(Object.keys(pending(home)).length){homeData=markSeen(home);saveHome()}
+}
+function dropHome(){
+  if(!falls.length)return;
+  // driven by the wall clock so a slow frame rate can't stretch the show
+  const now=performance.now()/1000;
+  for(const f of falls){if(f.t==null)f.t=now+f.d;  // the show's clock starts on the first drawn frame
+    const e=now-f.t;if(e<0)continue;f.o.m.visible=true;
+    const y=f.h-30*e*e;
+    if(y<=0){f.done=true;f.o.m.position.y=0;tone(300+rnd()*200,.08,'triangle',.05,140)}else f.o.m.position.y=y}
+  falls=falls.filter(f=>!f.done);
+  if(!falls.length&&newDone.length){toast(newDone.map(n=>n+' 完成！').join(' '));tone(784,.12,'square',.09);tone(988,.12,'square',.09,0,.12);tone(1319,.3,'square',.09,0,.24);newDone=[]}
 }
 function walkHome(dt){
   if(mapKey!=='home'||st==='play')return;
@@ -1134,7 +1151,7 @@ function frame(now){
   }
   {const vb=$('vac'),on=st==='play'&&mode!=='cut'&&!spect&&!!me&&me.alive;vb.hidden=!on;
     if(on){const g=me.vac>0?1:me.gauge;vb.style.setProperty('--g',(g*100).toFixed(1)+'%');vb.classList.toggle('full',me.gauge>=1&&!me.vac);vb.classList.toggle('on',me.vac>0)}}
-  swirl(dt);cutVisual(dt);walkHome(dt);
+  swirl(dt);cutVisual(dt);walkHome(dt);dropHome();
   MAT_E.emissiveIntensity=.24+Math.sin(clock*5)*.1;
   if(comboT>0){comboT-=dt;if(comboT<=0){combo=0;$('combo').style.opacity=0}}
   // objects: visuals + falling
@@ -1208,5 +1225,5 @@ function frame(now){
 }
 rules=STAGE_RULES;genHome(homeData);
 requestAnimationFrame(frame);
-window.__game={get homeInfo(){return {placed:homePlaced,done:homeDone,walkers:walkers.length}},get home(){return homeData},startCut,get trail(){return [trail.length,me&&+me.x.toFixed(1),me&&+me.z.toFixed(1),cutLast]},get grid(){let a=[0,0,0];for(const v of grid)a[v]++;return a},pressVac,get gauge(){return me&&me.gauge},fillAll(){for(const h of holes)h.gauge=1},get vacs(){return holes.map(h=>+(h.vac>0))},startSolo,startStage,get mis(){return mis.map(m=>[m.l,m.c,m.n])},get paused(){return paused},types(){const c={};for(const o of objs)if(!o.st)c[o.t]=(c[o.t]||0)+1;return c},get map(){return mapKey},get me(){return me&&[me.x,me.z,me.r,left]},list(){return objs.filter(o=>!o.st).map(o=>[o.t,o.x,o.z,o.size])},get st(){return st},get role(){return net.role},get objs(){return objs.length},set move(v){[ix,iz]=v},
+window.__game={get homeInfo(){return {placed:homePlaced,done:homeDone,walkers:walkers.length,falling:falls.length}},get home(){return homeData},startCut,get trail(){return [trail.length,me&&+me.x.toFixed(1),me&&+me.z.toFixed(1),cutLast]},get grid(){let a=[0,0,0];for(const v of grid)a[v]++;return a},pressVac,get gauge(){return me&&me.gauge},fillAll(){for(const h of holes)h.gauge=1},get vacs(){return holes.map(h=>+(h.vac>0))},startSolo,startStage,get mis(){return mis.map(m=>[m.l,m.c,m.n])},get paused(){return paused},types(){const c={};for(const o of objs)if(!o.st)c[o.t]=(c[o.t]||0)+1;return c},get map(){return mapKey},get me(){return me&&[me.x,me.z,me.r,left]},list(){return objs.filter(o=>!o.st).map(o=>[o.t,o.x,o.z,o.size])},get st(){return st},get role(){return net.role},get objs(){return objs.length},set move(v){[ix,iz]=v},
   get holes(){return holes.map(h=>[h.name,h.alive,+h.r.toFixed(2),+h.x.toFixed(1),+h.z.toFixed(1)])},skip(s){left-=s;elapsed+=s},get code(){return net.code},get zone(){return [+lim.toFixed(1),+wl.toFixed(1)]},get cnt(){return cnt},get items(){return objs.filter(o=>o.item&&!o.st).map(o=>[o.t,+o.x.toFixed(1),+o.z.toFixed(1)])}};
