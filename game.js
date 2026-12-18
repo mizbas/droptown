@@ -405,10 +405,10 @@ function makeHole(color,name,kind){
   const lab=document.createElement('div');lab.className='lab';lab.textContent=name;lab.style.background=color;$('marks').append(lab);
   const arw=document.createElement('div');arw.className='arw';arw.innerHTML='<i></i>';$('marks').append(arw);
   const h={i:holes.length,g,rim,wm,lab,arw,color,base:new THREE.Color(color),name,kind,x:0,z:0,nx:0,nz:0,r:1.2,rT:1.2,area:0,alive:true,dying:0,
-    tx:0,tz:0,dx:0,dz:0,think:0,skill:.4+Math.random()*.55,kills:0,rank:0,inp:[0,0],mag:0,dash:0,vac:0,gauge:0,big:0,wt:0,rB:1.2,hold:null,bar:0,lid:0};
+    tx:0,tz:0,dx:0,dz:0,think:0,skill:.4+Math.random()*.55,kills:0,rank:0,inp:[0,0],mag:0,dash:0,vac:0,gauge:0,big:0,wt:0,rB:1.2,hold:null,bar:0,lid:0,lx:0,lz:1,shk:0};
   holes.push(h);return h;
 }
-function clearHoles(){for(const h of holes){scene.remove(h.g);h.lab.remove();h.arw.remove();h.rim.material.dispose();h.wm.dispose()}holes=[];me=null}
+function clearHoles(){clearRocks();for(const h of holes){if(h.lidM)scene.remove(h.lidM);scene.remove(h.g);h.lab.remove();h.arw.remove();h.rim.material.dispose();h.wm.dispose()}holes=[];me=null}
 const BIGK=1.3,grow=h=>{h.rB=Math.sqrt(1.44+h.area*(mode==='stage'?.4:.22));h.rT=h.rB*(h.big>0?BIGK:1)};
 const aliveHoles=()=>holes.filter(h=>h.alive);
 
@@ -640,6 +640,7 @@ function itemFx(h,t){ // sim side
   if(t==='box'){if(!h.hold){h.hold=rollItem(placeOf(h),aliveHoles().length,itemPool(rules),Math.random);ev(['fx',h.i,'got_'+h.hold]);fxShow(h,'got_'+h.hold)}return}
   if(t==='magnet')h.mag=6;else if(t==='dash')h.dash=4;
   else if(t==='big'){h.big=7;grow(h)}else if(t==='weight')h.wt=5;
+  else if(t==='skull'&&h.bar>0){h.bar=0;ev(['fx',h.i,'block']);fxShow(h,'block')}
   else if(t==='skull'){h.area=Math.max(0,h.area*.55-2);grow(h)}
   else if(t==='clock'&&mode==='stage')left+=5;
   ev(['fx',h.i,t]);fxShow(h,t);
@@ -648,7 +649,7 @@ function fxShow(h,t){
   if(h!==me)return;
   if(t.startsWith('got_')){const k=t.slice(4);toast(NAME_OF[k]+' をゲット！');tone(880,.08,'square',.07);tone(1175,.14,'square',.07,0,.08);return}
   const M={magnet:['磁石！ まわりを吸い寄せる',[660,880]],dash:['ダッシュ！',[880,1175]],skull:['ドクロ！ 縮んだ…',[300,200]],clock:['+5秒！',[990,1320]],
-    big:['ビッグ！ しばらく大きくなる',[660,990]],shield:['バリア！',[740,1100]],weight:['おもり… 動きがにぶい',[260,180]],vac:['バキューム！',[520,1040]]}[t];
+    big:['ビッグ！ しばらく大きくなる',[660,990]],shield:['バリア！',[740,1100]],lid:['フタされた！ ゆすってはずせ！',[240,160]],block:['バリアではじいた！',[990,1480]],skulls:['ドクロをまいた！',[440,330]],weight:['おもり… 動きがにぶい',[260,180]],vac:['バキューム！',[520,1040]]}[t];
   if(!M)return;toast(M[0]);tone(M[1][0],.1,'square',.08);tone(M[1][1],.2,'square',.08,0,.1);
 }
 
@@ -661,8 +662,37 @@ function useItem(h){ // sim side
   else if(t==='lid')useLid(h);else if(t==='skulls')useSkulls(h);
   else itemFx(h,t);
 }
-function useLid(h){}
-function useSkulls(h){}
+const ROCKG=new THREE.DodecahedronGeometry(1,0),ROCKM=new THREE.MeshLambertMaterial({color:0x8d8f99,flatShading:true});
+let rocks=[];
+function useLid(h){ // sim side
+  const ti=lidTarget(holes,h);if(ti<0)return;
+  launchRock(h.i,ti);ev(['lr',h.i,ti]);
+}
+function launchRock(a,b){ // both sides: the rock's flight
+  const A=holes[a];if(!A)return;const m=new THREE.Mesh(ROCKG,ROCKM);m.scale.setScalar(1.2);m.position.set(A.x,1,A.z);scene.add(m);
+  rocks.push({m,a,b,t:0,sx:A.x,sz:A.z});tone(500,.25,'sawtooth',.06,200);
+}
+function rockStep(dt){
+  for(const r of rocks){r.t+=dt;const B=holes[r.b],k=Math.min(1,r.t/.8);
+    if(B){r.m.position.set(r.sx+(B.x-r.sx)*k,1+Math.sin(k*Math.PI)*9,r.sz+(B.z-r.sz)*k);r.m.scale.setScalar(1.2+k*B.r*.6)}
+    r.m.rotation.x+=dt*7;r.m.rotation.z+=dt*5;
+    if(k>=1){r.done=true;scene.remove(r.m);
+      if(isSim()&&B&&B.alive){if(B.bar>0){B.bar=0;ev(['fx',B.i,'block']);fxShow(B,'block')}else{B.lid=3;ev(['fx',B.i,'lid']);fxShow(B,'lid')}}}}
+  rocks=rocks.filter(r=>!r.done);
+}
+function clearRocks(){for(const r of rocks)scene.remove(r.m);rocks=[]}
+function lidLook(h){ // both sides: the rock sitting on a lidded hole
+  if(h.lid>0&&h.alive){if(!h.lidM){h.lidM=new THREE.Mesh(ROCKG,ROCKM);scene.add(h.lidM)}
+    const w=Math.sin(clock*30)*Math.min(.15,h.shk||0);h.lidM.visible=true;h.lidM.position.set(h.x+w,h.r*.35,h.z);h.lidM.scale.set(h.r*1.05,h.r*.6,h.r*1.05)}
+  else if(h.lidM)h.lidM.visible=false;
+}
+function useSkulls(h){ // sim side: three skulls behind me, harmless to me for 2 s
+  const l=Math.hypot(h.lx,h.lz)||1,ux=-h.lx/l,uz=-h.lz/l;
+  for(let k=1;k<=3;k++){const x=Math.max(-lim+1,Math.min(lim-1,h.x+ux*(h.r+k*1.3))),z=Math.max(-lim+1,Math.min(lim-1,h.z+uz*(h.r+k*1.3)));
+    const id=spec.length;spec.push({t:'skull',x,z,ry:0,v:0,gold:false});spawnObj(id,true);const o=live.get(id);o.own=h;o.ownT=clock+2;o.drop=1;
+    ev(['ia',id,'skull',+x.toFixed(2),+z.toFixed(2)])}
+  ev(['fx',h.i,'skulls']);fxShow(h,'skulls');
+}
 function pressItem(){if(st!=='play'||paused||!me||!me.alive||cd>0||!me.hold)return;
   if(net.role==='client'){try{net.host.send({t:'use'})}catch(e){};return}useItem(me)}
 
@@ -676,7 +706,7 @@ function pressVac(){if(st!=='play'||paused||!me||!me.alive||cd>0||me.gauge<1||me
 const _q=new THREE.Quaternion(),_ax=new THREE.Vector3();
 function tipUpdate(o,dt){
   let best=null,bf=0,bd=0,rim=null,rf=0;
-  for(const h of holes){if(!h.alive)continue;
+  for(const h of holes){if(!h.alive||h.lid>0)continue;
     const dx=h.x-o.x,dz=h.z-o.z,R=h.r+o.size+.5;if(dx>R||dx<-R||dz>R||dz<-R)continue;
     const d=Math.hypot(dx,dz),f=Math.min(1,Math.max(0,(h.r-(d-o.size))/(2*o.size)));
     if(f<=0)continue;
@@ -710,7 +740,7 @@ function startFall(o,h){
   if(h===me&&!o.item){cnt++;if(mode!=='cut')gotT[o.t]=(gotT[o.t]||0)+1;
     if(o.size>=Math.max(1.6,me.rT*.42)){shake=Math.min(1.4,shake+.3+o.size*.12);if(net.role==='solo')hitstop=Math.max(hitstop,.06+Math.min(.09,o.size*.012))}}
 }
-function simFall(o,h){startFall(o,h);ev(['f',o.id,h?h.i:-1]);if(o.item){if(h)itemFx(h,o.t);itemQ.push(clock+6)}}
+function simFall(o,h){startFall(o,h);ev(['f',o.id,h?h.i:-1]);if(o.item){if(h)itemFx(h,o.t);if(!o.drop)itemQ.push(clock+6)}}
 function fallDone(o){ // both sides: object finished dropping
   scene.remove(o.m);live.delete(o.id);
   if(o.h===me&&!o.item){combo++;comboT=.7;gulp(o);if(combo>=5){const c=$('combo');c.textContent=combo+'コンボ';c.style.opacity=1}}
@@ -780,6 +810,10 @@ function myInput(){
   return[ix,iz];
 }
 function moveHole(h,mx,mz,dt){
+  // remember which way I'm heading (for ドクロまき) and how hard I'm shaking (shakes a lid off)
+  if(Math.hypot(mx,mz)>.2){const a=Math.atan2(mz,mx);if(h.la!=null){let d=Math.abs(a-h.la);if(d>Math.PI)d=2*Math.PI-d;h.shk=(h.shk||0)+d}h.la=a;h.lx=mx;h.lz=mz}
+  h.shk=Math.max(0,(h.shk||0)-dt*2);
+  if(h.lid>0){h.lid=Math.max(0,h.lid-dt-Math.min(h.shk,3)*dt*1.6);if(h.lid===0)h.shk=0}
   const sp=(mode==='battle'?(7.5+h.r*.7)*(h.kind==='cpu'?.68+h.skill*.24:1):7+h.r*1.2)*(h.dash>0?1.6:1)*(h.wt>0?.55:1);
   h.x=Math.max(-H2+.5,Math.min(H2-.5,h.x+mx*sp*dt));h.z=Math.max(-H2+.5,Math.min(H2-.5,h.z+mz*sp*dt));
 }
@@ -806,6 +840,7 @@ function simStep(dt){
     let mx=0,mz=0;
     if(h.kind==='me')[mx,mz]=myInput();
     else if(h.kind==='net')[mx,mz]=h.inp;
+    else if(h.frozen){}
     else{h.think-=dt;if(h.think<=0){think(h);h.think=.2+(1-h.skill)*.7}
       const k=Math.min(1,dt*(3+h.skill*5));h.dx+=(h.tx-h.dx)*k;h.dz+=(h.tz-h.dz)*k;mx=h.dx;mz=h.dz}
     moveHole(h,mx,mz,dt);
@@ -821,7 +856,7 @@ function simStep(dt){
     for(let i=0;i<A.length;i++)for(let j=i+1;j<A.length;j++){
       const a=A[i],b=A[j];if(!a.alive||!b.alive)continue;
       const dx=b.x-a.x,dz=b.z-a.z,d=Math.hypot(dx,dz)||.01,big=a.r>=b.r?a:b,sm=big===a?b:a;
-      if(big.r>sm.r*need){if(d<big.r-sm.r*.4)kill(big,sm)}
+      if(big.r>sm.r*need){if(d<big.r-sm.r*.4&&!(big.lid>0))kill(big,sm)}
       else if(d<a.r+b.r){
         const ov=a.r+b.r-d,t=Math.min(sm.area,dt*(ov/sm.r)*(sm.area*.35+3));sm.area-=t;big.area+=t;grow(sm);grow(big);
         const o=ov*.5*Math.min(1,dt*4),ux=dx/d,uz=dz/d;a.x-=ux*o;a.z-=uz*o;b.x+=ux*o;b.z+=uz*o}
@@ -830,7 +865,7 @@ function simStep(dt){
   for(const o of objs){if(o.st!==0)continue;
     if(lim<H2&&(Math.abs(o.x)>lim||Math.abs(o.z)>lim)){simFall(o,null);continue}
     let hit=null;
-    for(const h of holes){if(!h.alive)continue;
+    for(const h of holes){if(!h.alive||h.lid>0||(o.own===h&&clock<o.ownT))continue;
       const pr=h.vac>0?h.r*3.4+3:h.mag>0?h.r*2.6:0,dx=h.x-o.x,dz=h.z-o.z,reach=Math.max(pr,h.r+o.size+.5);if(dx>reach||dx<-reach||dz>reach||dz<-reach)continue;
       const d=Math.hypot(dx,dz);
       if(o.size<h.r*.92){
@@ -977,6 +1012,7 @@ function applySnap(d){
     else if(k==='ia'){if(TYPES[e[2]]&&TYPES[e[2]].item&&!live.has(e[1])){spec[e[1]]={t:e[2],x:+e[3],z:+e[4],ry:0,v:0,gold:false};spawnObj(e[1],true)}}
     else if(k==='k'){const a=holes[e[1]],b=holes[e[2]];if(a&&b&&b.alive){b.rank=e[3]|0;killFx(a,b)}}
     else if(k==='fx'){const h=holes[e[1]];if(h)fxShow(h,e[2])}
+    else if(k==='lr')launchRock(e[1],e[2]);
     else if(k==='sh')shrinkWarn();
     else if(k==='sd'){sd=true;sdWarn()}
     else if(k==='o'){const h=holes[e[1]];if(h&&h.alive){h.rank=e[2]|0;fallFx(h)}}
@@ -1169,7 +1205,7 @@ function frame(now){
     if(h.dying>0){h.dying-=dt;const k=Math.max(0,h.dying/.5);h.g.scale.set(h.r*k,1,h.r*k);if(h.dying<=0)h.g.visible=false;continue}
     if(!h.alive)continue;
     h.r+=(h.rT-h.r)*Math.min(1,dt*5);
-    h.g.position.set(h.x,0,h.z);h.g.scale.set(h.r,1,h.r);
+    h.g.position.set(h.x,0,h.z);h.g.scale.set(h.r,1,h.r);lidLook(h);
     const fxOn=h.vac>0||h.mag>0||h.dash>0||h.big>0||h.wt>0;
     h.rim.material.color.copy(h.bar>0?BARC:h.vac>0?VACC:h.mag>0?MAGC:h.dash>0?DASHC:h.big>0?BIGC:h.wt>0?WTC:h.base);
     h.rim.material.opacity=fxOn?.75+Math.sin(clock*20)*.25:.75+Math.sin(clock*6+h.i)*.15;
@@ -1181,7 +1217,7 @@ function frame(now){
   {const ib=$('itm'),on=st==='play'&&mode==='battle'&&!spect&&!!me&&me.alive&&!!me.hold;ib.hidden=!on;if(on&&ib.dataset.t!==me.hold){ib.dataset.t=me.hold;ib.querySelector('span').textContent=ICON_OF[me.hold];ib.setAttribute('aria-label',NAME_OF[me.hold]+'を使う')}}
   {const vb=$('vac'),on=st==='play'&&mode!=='cut'&&!spect&&!!me&&me.alive;vb.hidden=!on;
     if(on){const g=me.vac>0?1:me.gauge;vb.style.setProperty('--g',(g*100).toFixed(1)+'%');vb.classList.toggle('full',me.gauge>=1&&!me.vac);vb.classList.toggle('on',me.vac>0)}}
-  swirl(dt);cutVisual(dt);walkHome(dt);dropHome();
+  swirl(dt);cutVisual(dt);if(st==='play'&&!paused)rockStep(dt);walkHome(dt);dropHome();
   MAT_E.emissiveIntensity=.24+Math.sin(clock*5)*.1;
   if(comboT>0){comboT-=dt;if(comboT<=0){combo=0;$('combo').style.opacity=0}}
   // objects: visuals + falling
@@ -1255,7 +1291,10 @@ function frame(now){
 }
 rules=STAGE_RULES;genHome(homeData);
 requestAnimationFrame(frame);
-window.__game={get hold(){return me?me.hold:null},giveItem(t){if(me)me.hold=t},pressItem,fxOf(i){const h=holes[i];return h&&{dash:+(h.dash>0),mag:+(h.mag>0),big:+(h.big>0),bar:+h.bar.toFixed(2),lid:+h.lid.toFixed(2)}},
+window.__game={freeze(i,v){holes[i].frozen=v},setArea(i,a){holes[i].area=a;grow(holes[i])},area(i){return +holes[i].area.toFixed(2)},kill(i){fallOut(holes[i])},
+  lidOn(i,s){holes[i].lid=s},setBar(i,s){holes[i].bar=s},skullsOf(i){return objs.filter(o=>o.t==='skull'&&!o.st&&o.own===holes[i]).length},
+  dropAt(i,t,n){const h=holes[i];for(let k=0;k<n;k++){const id=spec.length;spec.push({t,x:h.x+(k%2-.5)*.6,z:h.z+((k>>1)-.5)*.6,ry:0,v:0,gold:false});spawnObj(id,true)}},
+  nearCount(i,t){const h=holes[i];return objs.filter(o=>o.t===t&&!o.st&&Math.hypot(o.x-h.x,o.z-h.z)<h.r).length},get hold(){return me?me.hold:null},giveItem(t){if(me)me.hold=t},pressItem,fxOf(i){const h=holes[i];return h&&{dash:+(h.dash>0),mag:+(h.mag>0),big:+(h.big>0),bar:+h.bar.toFixed(2),lid:+h.lid.toFixed(2)}},
   boxes(){return objs.filter(o=>o.t==='box'&&!o.st).length},boxesNearMe(){return objs.filter(o=>o.t==='box'&&!o.st&&Math.hypot(o.x-me.x,o.z-me.z)<me.r+1).length},
   placeBox(){const id=spec.length;spec.push({t:'box',x:me.x,z:me.z,ry:0,v:0,gold:false});spawnObj(id,true);ev(['ia',id,'box',+me.x.toFixed(2),+me.z.toFixed(2)])},
   startBattle(n){audio();net.role='solo';setupMatch({mode:'battle',rules:{...readRules(),cpu:n},seed:Math.random()*1e9|0,names:['あなた'],myIdx:0})},quit(){paused=false;toTitle('')},get homeInfo(){return {placed:homePlaced,done:homeDone,walkers:walkers.length,falling:falls.length}},get home(){return homeData},startCut,get trail(){return [trail.length,me&&+me.x.toFixed(1),me&&+me.z.toFixed(1),cutLast]},get grid(){let a=[0,0,0];for(const v of grid)a[v]++;return a},pressVac,get gauge(){return me&&me.gauge},fillAll(){for(const h of holes)h.gauge=1},get vacs(){return holes.map(h=>+(h.vac>0))},startSolo,startStage,get mis(){return mis.map(m=>[m.l,m.c,m.n])},get paused(){return paused},types(){const c={};for(const o of objs)if(!o.st)c[o.t]=(c[o.t]||0)+1;return c},get map(){return mapKey},get me(){return me&&[me.x,me.z,me.r,left]},list(){return objs.filter(o=>!o.st).map(o=>[o.t,o.x,o.z,o.size])},get st(){return st},get role(){return net.role},get objs(){return objs.length},set move(v){[ix,iz]=v},

@@ -46,5 +46,37 @@ const battle=async(p,cpu=3)=>{await G(p,n=>__game.startBattle(n),cpu);await p.wa
   console.log('task2',JSON.stringify(a1),JSON.stringify(a3));
   await p.context().close();
 }
+// --- Task 3: フタ岩 and ドクロまき
+{const p=await phone();await battle(p,2);
+  await G(p,()=>{__game.freeze(1,true);__game.freeze(2,true);__game.setArea(1,60);__game.setArea(2,30);__game.setArea(0,5)});
+  await G(p,()=>__game.giveItem('lid'));await tapItm(p);
+  let lid=0;for(let t=0;t<15&&!lid;t++){await p.waitForTimeout(100);lid=(await G(p,()=>__game.fxOf(1))).lid}
+  if(!(lid>0))fail('lid did not land on the biggest rival');
+  if((await G(p,()=>__game.fxOf(2))).lid>0)fail('lid landed on the wrong hole');
+  // a lidded hole swallows nothing
+  await G(p,()=>__game.dropAt(1,'person',4));await p.waitForTimeout(800);
+  if(await G(p,()=>__game.nearCount(1,'person'))<4)fail('lidded hole swallowed things');
+  // shield blocks it
+  await G(p,()=>{__game.lidOn(1,0);__game.setBar(1,8);__game.giveItem('lid')});await tapItm(p);await p.waitForTimeout(1400);
+  const sb=await G(p,()=>__game.fxOf(1));if(sb.lid>0||sb.bar>0)fail('shield did not block the lid: '+JSON.stringify(sb));
+  // target gone while the rock flies
+  await G(p,()=>{__game.setBar(1,0);__game.giveItem('lid')});await tapItm(p);await G(p,()=>__game.kill(1));await p.waitForTimeout(1400);
+  const gone=await G(p,()=>[0,1,2].map(i=>__game.fxOf(i).lid));if(gone.some(v=>v>0))fail('lid landed after its target died: '+gone);
+  // shaking takes the lid off sooner
+  await G(p,()=>__game.lidOn(0,3));
+  for(let k=0;k<18;k++){await G(p,v=>__game.move=v,k%2?[1,0]:[-1,0]);await p.waitForTimeout(100)}
+  await G(p,()=>__game.move=[0,0]);
+  const sh=(await G(p,()=>__game.fxOf(0))).lid;if(sh>0)fail('shaking did not shake the lid off: '+sh);
+  await G(p,()=>__game.lidOn(2,3));await p.waitForTimeout(1800);
+  if(!((await G(p,()=>__game.fxOf(2))).lid>0))fail('a still hole lost its lid too soon');
+  // ドクロまき: three skulls behind me that don't hurt me for a moment
+  await G(p,()=>{__game.setArea(0,30);__game.giveItem('skulls')});await G(p,()=>__game.move=[1,0]);await p.waitForTimeout(300);
+  await tapItm(p);const n=await G(p,()=>__game.skullsOf(0));if(n!==3)fail('skulls dropped: '+n);
+  const a0=await G(p,()=>__game.area(0));await G(p,()=>__game.move=[-1,0]);await p.waitForTimeout(900);await G(p,()=>__game.move=[0,0]);
+  const a1=await G(p,()=>__game.area(0));if(a1<a0*.9)fail(`my own skulls shrank me ${a0} -> ${a1}`);
+  if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
+  console.log('task3 lid',lid,'shake',sh,'skulls',n,'area',a0,a1);
+  await p.context().close();
+}
 await b.close();
 if(!process.exitCode)console.log('ok');
