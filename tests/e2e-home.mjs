@@ -1,0 +1,32 @@
+// End-to-end checks for the underground town. Needs the game served at URL (default http://127.0.0.1:8765/).
+import {createRequire} from 'node:module';
+const require=createRequire(import.meta.url),{chromium}=require('playwright');
+const URL=process.argv[2]||'http://127.0.0.1:8765/';
+const fail=m=>{console.error('FAIL: '+m);process.exitCode=1};
+const sum=o=>Object.values(o||{}).reduce((a,b)=>a+b,0);
+const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swiftshader']});
+const newPage=async(home)=>{const ctx=await b.newContext({viewport:{width:600,height:800}}),p=await ctx.newPage();p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));
+  if(home)await p.addInitScript(h=>localStorage.setItem('droptown-home',h),JSON.stringify(home));
+  await p.goto(URL+'?t='+Date.now());await p.waitForTimeout(1200);return p};
+const stored=p=>p.evaluate(()=>JSON.parse(localStorage.getItem('droptown-home')||'{}'));
+const steer=()=>{const g=__game,[x,z,R]=g.me;let best=null,bs=0;for(const [t,ox,oz,s] of g.list()){if(s>=R*.9||t==='skull'||t==='weight')continue;const sc=(s*s+.05)/(Math.hypot(ox-x,oz-z)+2);if(sc>bs){bs=sc;best=[ox-x,oz-z]}}
+  if(best){const l=Math.hypot(...best)||1;g.move=[best[0]/l,best[1]/l]}};
+const play=async(p,ms)=>{await p.evaluate(()=>__game.startStage(0));for(let t=0;t<ms;t+=200){await p.evaluate(steer);await p.waitForTimeout(200)}};
+
+// --- Task 2: what I swallow is delivered, at the end of a match and when quitting
+{const p=await newPage();
+  await play(p,4000);const c1=await p.evaluate(()=>__game.cnt);if(!(c1>0))fail('swallowed nothing in 4s');
+  await p.evaluate(()=>__game.skip(300));await p.waitForTimeout(1500);
+  const line=await p.textContent('#rHome').catch(()=>null);
+  if(!line||!line.includes('地下の街に')||!line.includes(String(c1)))fail('result line: '+line);
+  const s1=sum((await stored(p)).stock);if(s1!==c1)fail(`stored ${s1} != swallowed ${c1}`);
+  await play(p,3000);const c2=await p.evaluate(()=>__game.cnt);
+  await p.click('#pz');await p.click('#pzQuit');await p.waitForTimeout(500);
+  const s2=sum((await stored(p)).stock);if(s2!==c1+c2)fail(`after quit stored ${s2} != ${c1}+${c2}`);
+  await p.click('#bBack3').catch(()=>{});await p.waitForTimeout(300);
+  const s3=sum((await stored(p)).stock);if(s3!==s2)fail('delivered twice');
+  if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
+  console.log('task2 swallowed',c1,c2,'stored',s2);
+}
+await b.close();
+if(!process.exitCode)console.log('ok');
