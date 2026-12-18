@@ -546,7 +546,7 @@ function pauseOpen(){
 }
 function pauseClose(){if($('pause').hidden)return;paused=false;show(null)}
 function retry(){paused=false;if(mode==='stage')startStage(stageIdx);else startSolo(mode)}
-$('vac').onclick=pressVac;$('pz').onclick=pauseOpen;$('pzGo').onclick=pauseClose;$('pzRe').onclick=retry;
+$('vac').onclick=pressVac;onPress($('pz'),pauseOpen);$('pzGo').onclick=pauseClose;$('pzRe').onclick=retry;
 $('pzQuit').onclick=()=>{paused=false;toTitle(net.role==='solo'&&mode==='stage'?'stages':'')};
 addEventListener('visibilitychange',()=>{if(document.hidden&&net.role==='solo')pauseOpen()});
 
@@ -741,8 +741,11 @@ function think(h){
 
 /* ---------- input ---------- */
 let pointer=null,ix=0,iz=0;const keys={};
+// in-match buttons react on touch-down: phones don't send a click for a second finger while the first one steers
+function onPress(el,fn){let t=0;el.addEventListener('pointerdown',e=>{e.preventDefault();t=performance.now();fn()});
+  el.addEventListener('click',()=>{if(performance.now()-t>600)fn()})}
 const stick=$('stick'),knob=stick.firstElementChild;
-addEventListener('pointerdown',e=>{if(st!=='play'||spect||paused||e.target.closest('button,input,select,label,.ov'))return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY};stick.style.left=e.clientX+'px';stick.style.top=e.clientY+'px';stick.style.display='block';knob.style.transform='';ix=iz=0});
+addEventListener('pointerdown',e=>{if(pointer||st!=='play'||spect||paused||e.target.closest('button,input,select,label,.ov'))return;pointer={id:e.pointerId,x:e.clientX,y:e.clientY};stick.style.left=e.clientX+'px';stick.style.top=e.clientY+'px';stick.style.display='block';knob.style.transform='';ix=iz=0});
 addEventListener('pointermove',e=>{if(!pointer||e.pointerId!==pointer.id)return;let dx=e.clientX-pointer.x,dy=e.clientY-pointer.y;const l=Math.hypot(dx,dy),m=Math.min(l,44);
   if(l>0){ix=dx/l*Math.min(1,l/36);iz=dy/l*Math.min(1,l/36);knob.style.transform=`translate(${dx/l*m}px,${dy/l*m}px)`}});
 const up=e=>{if(pointer&&e.pointerId===pointer.id){pointer=null;ix=iz=0;stick.style.display='none'}};
