@@ -713,7 +713,7 @@ function simStep(dt){
       const d=Math.hypot(dx,dz);
       if(o.size<h.r*.92){
         if(o.item&&d<h.r){hit=h;break}
-        if(pr&&d<pr&&d>h.r*.3){const k=Math.min(1,dt*(h.vac>0?4.5:3));o.x+=dx*k;o.z+=dz*k;if(!o.tilted){o.m.position.x=o.x;o.m.position.z=o.z}}
+        if(pr&&!o.item&&d<pr&&d>h.r*.3){const k=Math.min(1,dt*(h.vac>0?4.5:3));o.x+=dx*k;o.z+=dz*k;if(!o.tilted){o.m.position.x=o.x;o.m.position.z=o.z}}
       }}
     if(!hit&&!o.item)hit=tipUpdate(o,dt);
     if(hit)simFall(o,hit);
