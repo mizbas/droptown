@@ -1,6 +1,6 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
-import {PLOTS,emptyHome,loadHome,addStock,allocate,residents,pending,markSeen} from '../home.js';
+import {PLOTS,emptyHome,loadHome,addStock,allocate,residents,pending,markSeen,storage} from '../home.js';
 
 const byId=a=>Object.fromEntries(a.map(p=>[p.id,p]));
 const allZero=a=>a.every(p=>!p.done&&Object.values(p.have).every(v=>v===0));
@@ -39,4 +39,11 @@ test('pending grows with stock and clears after markSeen',()=>{
   assert.deepEqual(pending(h),{cow:3,boat:1});
   const s=markSeen(h);assert.deepEqual(pending(s),{});
   assert.deepEqual(pending(addStock(s,{cow:1})),{cow:1});
+});
+
+test('storage counts what no plot has room for', () => {
+  const h = { v: 1, stock: { cow: 8, sheep: 5, fence: 10, person: 30, tower: 2, rock: 4 }, seen: {} };
+  // cow: 3 over; person: houses 20 + shops 15 hold all 30; tower: the symbol takes 1; rock: no plot wants it
+  assert.equal(storage(h), 3 + 0 + 1 + 4);
+  assert.equal(storage(emptyHome()), 0);
 });

@@ -41,6 +41,11 @@ canvas{display:block;width:100vw;height:100vh;height:100dvh}
 .stt{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .stt b{font-weight:400}
 .st{color:#ffb300;font-size:20px;letter-spacing:.05em;white-space:nowrap}
+.hml{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin:6px 0 10px}
+.hp{background:#fff;border:2px solid rgba(29,23,48,.15);border-radius:14px;padding:6px 8px;text-align:left;font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800;font-size:12px;line-height:1.35}
+.hp b{display:block;font-size:15px;margin-bottom:2px}
+.hp.done{background:#06d6a0;color:#fff;border-color:#06d6a0}
+.hp i{font-style:normal;opacity:.55}
 .stg small{display:block;font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800;font-size:13px;opacity:.7;margin-top:2px}
 #fx{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);font-size:16px;pointer-events:none}
 #toast{position:fixed;left:50%;top:22%;transform:translate(-50%,-50%) scale(.6);opacity:0;font-size:clamp(28px,7vw,44px);color:#fff;-webkit-text-stroke:2px var(--ink);paint-order:stroke;text-shadow:0 4px 0 var(--ink);pointer-events:none;white-space:nowrap;transition:transform .25s cubic-bezier(.3,1.8,.5,1),opacity .25s}
@@ -128,11 +133,11 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
       <button id="bStage">ステージ</button>
       <button id="bBattle" class="alt">バトル（CPU）</button>
       <button id="bNet" class="blue">ネット対戦</button>
-      <button id="bCut" class="alt" style="background:#06a77d;box-shadow:0 5px 0 #04694e">カット（試作）</button>
+      <button id="bHome" class="alt" style="background:#7a4bd1;box-shadow:0 5px 0 #4f2c94">自分の街</button>
     </div>
     <p class="sub" id="bestT" style="margin:14px 0 0"></p>
   </div>
-  <div class="ver">v1.8.0</div>
+  <div class="ver">v1.9.0</div>
 </div>
 
 <div id="setup" class="ov" hidden>
@@ -174,6 +179,16 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
     <div id="stList" class="stl"></div>
     <p class="sub" id="stTot"></p>
     <button id="bBack3" class="ghost">もどる</button>
+  </div>
+</div>
+
+<div id="homeV" class="ov" hidden>
+  <div class="card">
+    <h2 class="big">自分の街</h2>
+    <p class="sub" style="margin:-4px 0 8px">飲み込んだ物は地下の街に届いて、区画をうめていくよ</p>
+    <div id="hmList" class="hml"></div>
+    <p class="sub" id="hmSum"></p>
+    <button id="bBack4" class="ghost">もどる</button>
   </div>
 </div>
 

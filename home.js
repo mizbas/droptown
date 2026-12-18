@@ -47,3 +47,15 @@ export function pending(home){
   const o={};for(const [k,n] of Object.entries(home.stock)){const d=n-(home.seen[k]||0);if(d>0)o[k]=d}return o;
 }
 export const markSeen=home=>({...home,seen:{...home.stock}});
+
+/* how many things sit in the warehouse because no plot has room for them */
+export function storage(home){
+  const total=Object.values(home.stock).reduce((a,n)=>a+n,0);
+  const placed=allocate(home).reduce((a,p)=>a+Object.values(p.have).reduce((b,n)=>b+n,0),0);
+  return total-placed;
+}
+
+/* names shown on the 自分の街 screen */
+export const LABEL={house:'家',person:'人',tree:'木',bush:'しげみ',bench:'ベンチ',shop:'お店',car:'車',crop:'野菜',hay:'ほし草',tractor:'トラクター',
+  landmark:'名所',cow:'牛',sheep:'羊',fence:'さく',boat:'船',container:'コンテナ',crate:'木箱',carousel:'回転木馬',cup:'カップ',
+  balloon:'風船',building:'ビル',taxi:'タクシー'};

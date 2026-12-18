@@ -54,5 +54,24 @@ const play=async(p,ms)=>{await p.evaluate(()=>__game.startStage(0));for(let t=0;
   for(const x of[p,q])if(x.errs.length)fail('page errors: '+x.errs.join(' | '));
   console.log('task4 falling',f0,'toast',saw);
 }
+// --- Task 5: the 自分の街 screen lists every plot with its progress
+{const ranch={cow:8,sheep:5,fence:10,person:7,crate:3};
+  const p=await newPage({v:1,stock:ranch,seen:ranch});
+  if(await p.$('#bCut'))fail('#bCut still on the title');
+  await p.click('#bHome');await p.waitForTimeout(200);
+  const v=await p.evaluate(()=>({vis:!document.getElementById('homeV').hidden,rows:[...document.querySelectorAll('#hmList .hp')].map(e=>e.textContent),
+    ok:[...document.querySelectorAll('#hmList .hp.done')].map(e=>e.dataset.id),sum:document.getElementById('hmSum').textContent}));
+  if(!v.vis)fail('homeV not shown');
+  if(v.rows.length!==9)fail('plot rows: '+v.rows.length);
+  if(JSON.stringify(v.ok)!=='["ranch"]')fail('done rows: '+JSON.stringify(v.ok));
+  if(!v.rows.some(r=>r.includes('住宅街')&&r.includes('家 0/4')))fail('no 家 0/4 in 住宅街: '+v.rows[0]);
+  if(!v.rows.some(r=>r.includes('港')&&r.includes('木箱 3/10')))fail('no 木箱 3/10');
+  if(!v.sum.includes('住人 7'))fail('residents missing: '+v.sum);
+  if(!v.sum.includes('倉庫 3'))fail('storage missing: '+v.sum);
+  await p.click('#bBack4');const t=await p.evaluate(()=>!document.getElementById('title').hidden);if(!t)fail('もどる did not return to title');
+  if(process.env.SHOTS){await p.click('#bHome');await p.waitForTimeout(200);await p.screenshot({path:process.env.SHOTS+'/home-view.png'})}
+  if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
+  console.log('task5',v.sum);
+}
 await b.close();
 if(!process.exitCode)console.log('ok');

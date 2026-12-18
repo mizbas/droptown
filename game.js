@@ -1,7 +1,7 @@
 // ドロップタウン — game engine (solo stage, CPU battle, P2P online battle)
 import * as THREE from 'three';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
-import {loadHome,addStock,allocate,residents,pending,markSeen,LANDMARKS as LANDMARK_ORDER} from './home.js';
+import {loadHome,addStock,allocate,residents,pending,markSeen,storage,LABEL,LANDMARKS as LANDMARK_ORDER} from './home.js';
 
 const $=id=>document.getElementById(id);
 const Q=new URLSearchParams(location.search);
@@ -504,7 +504,7 @@ let best=0,bestRank=0;try{best=+localStorage.getItem('droptown-best')||0;bestRan
 const showBest=()=>$('bestT').textContent=[stars.some(Boolean)?`ステージ ★${stars.reduce((a,b)=>a+(b|0),0)}/${STAGES.length*3}`:'',bestRank?`バトル 最高 ${bestRank}位`:''].filter(Boolean).join('　');showBest();
 const isSim=()=>net.role!=='client';
 
-function show(id){for(const o of['title','setup','net','lobby','over','stages','pause'])$(o).hidden=o!==id}
+function show(id){for(const o of['title','setup','net','lobby','over','stages','pause','homeV'])$(o).hidden=o!==id}
 function setupMatch(o){
   deliver();
   mode=o.mode;rules=o.rules;srand(o.seed);genCity(rules.map==='random'||!rules.map?MAPK[(o.seed>>>4)%MAPK.length]:rules.map);clearHoles();paused=false;allT=0;
@@ -597,7 +597,13 @@ function overCard(head,big,sub,nb,row,watching){
   setTimeout(()=>{if(st==='over'||spect)show('over')},watching?900:500);
 }
 $('bStage').onclick=()=>{audio();openStages()};
-$('bCut').onclick=startCut;
+$('bHome').onclick=()=>{renderHome();show('homeV')};
+$('bBack4').onclick=()=>show('title');
+function renderHome(){
+  $('hmList').innerHTML=allocate(homeData).map(p=>`<div class="hp${p.done?' done':''}" data-id="${p.id}"><b>${p.name}${p.done?' ✓':''}</b>`+
+    Object.entries(p.need).map(([t,n])=>{const nm=LABEL[t]||t,h=p.have[t];return h>=n?`${nm} ${h}/${n}`:`<i>${nm}</i> ${h}/${n}`}).join('<br>')+'</div>').join('');
+  $('hmSum').textContent=`住人 ${residents(homeData)}人 ・ 倉庫 ${storage(homeData)}コ`;
+}
 $('bBack3').onclick=()=>show('title');
 $('next').onclick=()=>startStage(stageIdx+1);
 $('bBattle').onclick=()=>{$('rulesHome').append($('rules'));$('rules').removeAttribute('aria-disabled');paintRules(uiRules);show('setup')};
