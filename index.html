@@ -24,6 +24,13 @@ canvas{display:block;width:100vw;height:100vh;height:100dvh}
 #pz{pointer-events:auto;width:46px;min-height:42px;padding:0;display:flex;gap:5px;align-items:center;justify-content:center;background:var(--card);box-shadow:0 3px 0 rgba(29,23,48,.18)}
 #pz:active{box-shadow:0 1px 0 rgba(29,23,48,.18)}
 #pz i{width:5px;height:16px;border-radius:2px;background:var(--ink)}
+#vac{--g:0%;position:fixed;right:18px;bottom:22px;width:78px;height:78px;min-height:0;padding:0;border-radius:50%;display:grid;place-items:center;font-size:17px;color:var(--ink);
+  background:conic-gradient(#3a86ff var(--g),rgba(255,255,255,.75) 0);box-shadow:0 4px 0 rgba(29,23,48,.25);transition:transform .1s}
+#vac span{display:grid;place-items:center;width:60px;height:60px;border-radius:50%;background:var(--card)}
+#vac.full{animation:vp .7s ease-in-out infinite alternate}
+#vac.full span{background:#3a86ff;color:#fff}
+#vac.on span{background:#fff;color:#3a86ff}
+@keyframes vp{to{transform:scale(1.1)}}
 #mis{position:fixed;left:50%;top:66px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:6px;pointer-events:none;width:max-content;max-width:calc(100vw - 16px)}
 .mi{font-size:14px;padding:4px 11px;transition:background .2s,color .2s}
 .mi.ok{background:#06d6a0;color:#fff}
@@ -93,7 +100,7 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
 .divider::before,.divider::after{content:"";flex:1;height:2px;background:rgba(29,23,48,.2)}
 .ver{position:fixed;right:12px;bottom:10px;font-size:13px;font-weight:800;color:var(--ink);opacity:.45;pointer-events:none}
 #load{position:fixed;inset:auto 0 18px;text-align:center;font-weight:800}
-@media (prefers-reduced-motion:reduce){#toast{transition:none}.fd{animation:none}}
+@media (prefers-reduced-motion:reduce){#toast{transition:none}#vac.full{animation:none}.fd{animation:none}}
 </style>
 </head>
 <body>
@@ -106,6 +113,7 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
 </div>
 <div id="mis" hidden></div>
 <div id="fx" class="pill" hidden></div>
+<button id="vac" hidden aria-label="バキューム（スペースキー）"><span>吸引</span></button>
 <div id="toast" class="big"></div>
 <div id="combo" class="big"></div>
 <div id="stick"><i></i></div>
@@ -123,7 +131,7 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
     </div>
     <p class="sub" id="bestT" style="margin:14px 0 0"></p>
   </div>
-  <div class="ver">v1.6.0</div>
+  <div class="ver">v1.7.0</div>
 </div>
 
 <div id="setup" class="ov" hidden>
@@ -201,6 +209,8 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
     <label><input type="checkbox" id="gDash">ダッシュ</label>
     <label><input type="checkbox" id="gGold">金色の物</label>
     <label><input type="checkbox" id="gSkull">ドクロ箱</label>
+    <label><input type="checkbox" id="gBig">ビッグ化</label>
+    <label><input type="checkbox" id="gWeight">おもり</label>
   </div>
 </div>
 
