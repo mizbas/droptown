@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <title>ドロップタウン</title>
-<meta name="claude:search" content="3Dのカジュアルゲーム「ドロップタウン」。地面の穴をドラッグで動かして、街の人・車・木・家・ビルを飲み込み、穴を大きくしていく。75秒で街を飲み込むステージモード、CPUの穴と飲み込み合うバトルモード、部屋コードで友達とつながるネット対戦がある。磁石やダッシュ、ドクロ箱などのギミックとルール設定つき。hole系、io系の吸い込みゲーム。">
+<meta name="claude:search" content="3Dのカジュアルゲーム「ドロップタウン」。地面の穴をドラッグで動かして、街の人・車・木・家・ビルを飲み込み、穴を大きくしていく。街・農場・港町・遊園地・夕やけ大都会のステージでお題をクリアして★を集めるステージモード、CPUの穴と飲み込み合うバトルモード、部屋コードで友達とつながるネット対戦がある。磁石やダッシュ、ドクロ箱などのギミックとルール設定つき。hole系、io系の吸い込みゲーム。">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Dela+Gothic+One&family=M+PLUS+Rounded+1c:wght@500;800&display=swap" rel="stylesheet">
@@ -19,12 +19,22 @@ canvas{display:block;width:100vw;height:100vh;height:100dvh}
 .pill{background:var(--card);border-radius:999px;padding:6px 14px;font-weight:800;box-shadow:0 3px 0 rgba(29,23,48,.18);white-space:nowrap}
 #time{font-size:22px;min-width:76px;text-align:center}
 #time.hurry{background:var(--pink);color:#fff}
-#prog{flex:1;max-width:420px;margin:0 auto;display:flex;align-items:center;gap:10px}
-#bar{flex:1;height:14px;border-radius:99px;background:rgba(29,23,48,.12);overflow:hidden}
-#bar i{display:block;height:100%;width:0;background:var(--pink);border-radius:99px;transition:width .2s}
-#pct{font-size:18px;min-width:3.2em;text-align:right}
 #alive,#lv{font-size:18px}
-#alive{margin-left:auto}
+#lv{margin-left:auto}
+#pz{pointer-events:auto;width:46px;min-height:42px;padding:0;display:flex;gap:5px;align-items:center;justify-content:center;background:var(--card);box-shadow:0 3px 0 rgba(29,23,48,.18)}
+#pz:active{box-shadow:0 1px 0 rgba(29,23,48,.18)}
+#pz i{width:5px;height:16px;border-radius:2px;background:var(--ink)}
+#mis{position:fixed;left:50%;top:66px;transform:translateX(-50%);display:flex;flex-wrap:wrap;justify-content:center;gap:6px;pointer-events:none;width:max-content;max-width:calc(100vw - 16px)}
+.mi{font-size:14px;padding:4px 11px;transition:background .2s,color .2s}
+.mi.ok{background:#06d6a0;color:#fff}
+.stl{display:grid;gap:10px;margin:6px 0 10px}
+.stg{display:block;width:100%;text-align:left;padding:10px 16px;border-radius:18px;font-size:18px;min-height:0;background:#fff;color:var(--ink);border:2px solid rgba(29,23,48,.15);box-shadow:0 4px 0 rgba(29,23,48,.18)}
+.stg:active{box-shadow:0 1px 0 rgba(29,23,48,.18)}
+.stg:disabled{opacity:.55;cursor:default;transform:none}
+.stt{display:flex;justify-content:space-between;align-items:center;gap:10px}
+.stt b{font-weight:400}
+.st{color:#ffb300;font-size:20px;letter-spacing:.05em;white-space:nowrap}
+.stg small{display:block;font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800;font-size:13px;opacity:.7;margin-top:2px}
 #fx{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);font-size:16px;pointer-events:none}
 #toast{position:fixed;left:50%;top:22%;transform:translate(-50%,-50%) scale(.6);opacity:0;font-size:clamp(28px,7vw,44px);color:#fff;-webkit-text-stroke:2px var(--ink);paint-order:stroke;text-shadow:0 4px 0 var(--ink);pointer-events:none;white-space:nowrap;transition:transform .25s cubic-bezier(.3,1.8,.5,1),opacity .25s}
 #toast.on{opacity:1;transform:translate(-50%,-50%) scale(1)}
@@ -90,10 +100,11 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
 <canvas id="c"></canvas>
 <div id="hud" hidden>
   <div id="time" class="pill big">75</div>
-  <div id="prog" class="pill"><div id="bar"><i></i></div><span id="pct" class="big">0%</span></div>
   <div id="alive" class="pill big" hidden>残り 8</div>
   <div id="lv" class="pill big">Lv1</div>
+  <button id="pz" class="pill" aria-label="一時停止"><i></i><i></i></button>
 </div>
+<div id="mis" hidden></div>
 <div id="fx" class="pill" hidden></div>
 <div id="toast" class="big"></div>
 <div id="combo" class="big"></div>
@@ -112,7 +123,7 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
     </div>
     <p class="sub" id="bestT" style="margin:14px 0 0"></p>
   </div>
-  <div class="ver">v1.5.0</div>
+  <div class="ver">v1.6.0</div>
 </div>
 
 <div id="setup" class="ov" hidden>
@@ -147,6 +158,24 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
   </div>
 </div>
 
+<div id="stages" class="ov" hidden>
+  <div class="card">
+    <h2 class="big">ステージ</h2>
+    <p class="sub" style="margin:-4px 0 10px">お題を3つクリアで★3つ。★を1つ取ると次のステージが開くよ</p>
+    <div id="stList" class="stl"></div>
+    <p class="sub" id="stTot"></p>
+    <button id="bBack3" class="ghost">もどる</button>
+  </div>
+</div>
+
+<div id="pause" class="ov" hidden>
+  <div class="card">
+    <h2 class="big" id="pzH">一時停止</h2>
+    <p class="sub" id="pzNote" hidden>ネット対戦中はゲームは止まりません</p>
+    <div class="menu"><button id="pzGo">つづける</button><button id="pzRe" class="alt">やり直す</button><button id="pzQuit" class="ghost">タイトルへ</button></div>
+  </div>
+</div>
+
 <div id="over" class="ov" hidden>
   <div class="card">
     <div class="sub" id="rHead"></div>
@@ -155,11 +184,12 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
     <div id="nb" hidden>自己ベスト更新！</div>
     <div class="row" id="rRow"></div>
     <p class="sub" id="rWait" hidden></p>
-    <div class="btns"><button id="again">もう一回</button><button id="toTitle" class="ghost">タイトルへ</button></div>
+    <div class="btns"><button id="next" class="blue" hidden>次のステージ</button><button id="again">もう一回</button><button id="toTitle" class="ghost">タイトルへ</button></div>
   </div>
 </div>
 
 <div id="rules" class="rules">
+  <label class="rl">マップ<select id="rMap"><option value="random">ランダム</option><option value="town">街</option><option value="dusk">夕やけ大都会</option><option value="farm">農場</option><option value="port">港町</option><option value="park">遊園地</option></select></label>
   <div class="rl">ライバル（CPU）<span class="step"><button type="button" class="sb" id="cpuM" aria-label="減らす">−</button><b id="cpuN">7</b><button type="button" class="sb" id="cpuP" aria-label="増やす">＋</button></span></div>
   <label class="rl">CPUの強さ<select id="rCpuLv"><option value="0">よわい</option><option value="1">ふつう</option><option value="2">つよい</option></select></label>
   <label class="rl">制限時間<select id="rTime"><option value="120">2分</option><option value="180">3分</option><option value="240">4分</option><option value="300">5分</option></select></label>
