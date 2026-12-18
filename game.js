@@ -116,6 +116,7 @@ function spawnObj(id,pop){
   const m=new THREE.Mesh(g,s.gold?GOLD:MAT);m.position.set(s.x,0,s.z);m.rotation.y=s.ry;scene.add(m);
   const o={id,m,t:s.t,item:!!T.item,size:T.size,hh:T.h||g.boundingBox.max.y,x:s.x,z:s.z,y:0,st:0,vy:0,tilt:0,ax:null,h:null,grow:1,
     a:T.size*T.size*(s.gold?4:1),val:valOf(s),gold:s.gold};
+  o.qy=m.quaternion.clone();o.tip=0;o.tipH=null;
   if(pop){o.grow=0;m.scale.setScalar(.01)}
   objs.push(o);live.set(id,o);return o;
 }
@@ -369,8 +370,39 @@ function fxShow(h,t){
 }
 
 /* ---------- eating (sim side) ---------- */
+/* tipping: an object hanging over a hole leans in, rattles, and drops only once enough of it is over the hole */
+const _q=new THREE.Quaternion(),_ax=new THREE.Vector3();
+function tipUpdate(o,dt){
+  let best=null,bf=0,bd=0,rim=null,rf=0;
+  for(const h of holes){if(!h.alive)continue;
+    const dx=h.x-o.x,dz=h.z-o.z,R=h.r+o.size+.5;if(dx>R||dx<-R||dz>R||dz<-R)continue;
+    const d=Math.hypot(dx,dz),f=Math.min(1,Math.max(0,(h.r-(d-o.size))/(2*o.size)));
+    if(f<=0)continue;
+    if(o.size<h.r*.92){if(f>bf){bf=f;best=h;bd=d}}else if(f>rf){rf=f;rim=h}
+  }
+  let fall=null;
+  if(best&&bf>.12){
+    const rate=bf*bf*2.6/(.35+o.size/best.r*1.6)*(bf>=.98?2:1);
+    o.tip=Math.min(1,o.tip+rate*dt);o.tipH=best;
+    if(o.tip>=1&&bd<best.r)fall=best;
+  }else o.tip=Math.max(0,o.tip-dt*1.8);
+  const H=o.tipH;
+  if(o.tip>.002&&H){
+    const dx=H.x-o.x,dz=H.z-o.z,l=Math.hypot(dx,dz)||1,ux=dx/l,uz=dz/l;
+    const ang=o.tip*.6+Math.sin(clock*26+o.id)*.05*Math.min(1,o.tip*3);
+    _ax.set(uz,0,-ux);_q.setFromAxisAngle(_ax,ang);o.m.quaternion.copy(_q).multiply(o.qy);
+    o.m.position.set(o.x+ux*o.tip*o.size*.35,-o.tip*o.size*.3,o.z+uz*o.tip*o.size*.35);o.tilted=1;
+  }else if(rim&&rf>.05){
+    const dx=rim.x-o.x,dz=rim.z-o.z,l=Math.hypot(dx,dz)||1;
+    _ax.set(dz/l,0,-dx/l);_q.setFromAxisAngle(_ax,.07*rf+Math.sin(clock*30+o.id)*.03);o.m.quaternion.copy(_q).multiply(o.qy);o.tilted=1;
+  }else if(o.tilted){o.m.quaternion.copy(o.qy);o.m.position.set(o.x,0,o.z);o.tilted=0;o.tipH=null}
+  return fall;
+}
 function startFall(o,h){
-  o.st=1;o.h=h;o.vy=0;o.tilt=0;o.m.rotation.x=o.m.rotation.z=0;o.m.position.y=0;o.y=0;o.m.scale.setScalar(1);o.grow=1;
+  const keep=h&&o.tip>0&&o.tipH===h;
+  o.st=1;o.h=h;o.vy=0;o.m.scale.setScalar(1);o.grow=1;
+  if(keep){o.tilt=o.tip*.6;o.x=o.m.position.x;o.z=o.m.position.z;o.y=o.m.position.y}
+  else{o.tilt=0;o.m.quaternion.copy(o.qy);o.m.position.y=0;o.y=0}
   if(h){const dx=h.x-o.x,dz=h.z-o.z,l=Math.hypot(dx,dz)||1;o.ax=new THREE.Vector3(dz/l,0,-dx/l)}
   else{const a=Math.random()*6.28;o.ax=new THREE.Vector3(Math.cos(a),0,Math.sin(a))}
   if(h===me&&!o.item)cnt++;
@@ -490,9 +522,10 @@ function simStep(dt){
       const dx=h.x-o.x,dz=h.z-o.z,reach=h.mag>0?h.r*2.6:h.r+o.size+.5;if(dx>reach||dx<-reach||dz>reach||dz<-reach)continue;
       const d=Math.hypot(dx,dz);
       if(o.size<h.r*.92){
-        if(d<h.r-o.size*.25){hit=h;break}
-        if(h.mag>0&&d<h.r*2.6){const k=Math.min(1,dt*3);o.x+=dx*k;o.z+=dz*k;o.m.position.x=o.x;o.m.position.z=o.z}
+        if(o.item&&d<h.r){hit=h;break}
+        if(h.mag>0&&d<h.r*2.6&&d>h.r*.3){const k=Math.min(1,dt*3);o.x+=dx*k;o.z+=dz*k;if(!o.tilted){o.m.position.x=o.x;o.m.position.z=o.z}}
       }}
+    if(!hit&&!o.item)hit=tipUpdate(o,dt);
     if(hit)simFall(o,hit);
   }
   if(mode==='stage'){if(left<=0)endMatch('time');return}
@@ -692,10 +725,7 @@ function frame(now){
     if(o.st===0){
       if(o.grow<1){o.grow=Math.min(1,o.grow+dt*2.5);o.m.scale.setScalar(Math.max(.01,backOut(o.grow)))}
       if(o.item){o.m.position.y=.25+Math.sin(clock*3+o.id)*.15;o.m.rotation.y+=dt*1.6;continue}
-      if(st!=='play'||!me||!me.alive)continue;
-      const dx=me.x-o.x,dz=me.z-o.z,R=me.r+o.size+.5;
-      if(dx<R&&dx>-R&&dz<R&&dz>-R&&o.size>=me.r*.92&&Math.hypot(dx,dz)<me.r+o.size*.4){o.wob=1;o.m.rotation.z=Math.sin(clock*38+i)*.035;o.m.rotation.x=Math.cos(clock*33+i)*.03}
-      else if(o.wob){o.m.rotation.x=o.m.rotation.z=0;o.wob=0}
+      if(st==='play'&&matchOn&&!isSim())tipUpdate(o,dt); // clients: lean visually, the host decides the drop
     }else{
       if(o.h){o.x+=(o.h.x-o.x)*Math.min(1,dt*2.6);o.z+=(o.h.z-o.z)*Math.min(1,dt*2.6)}
       o.vy-=(o.h?42:14)*dt;o.y+=o.vy*dt;
