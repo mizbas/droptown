@@ -82,8 +82,9 @@ export function coinsFor({mode,rank=1,stars=0,eaten=0},fx){
 }
 
 /* roll the ★ first (60/30/10), then a skin of that ★. New: Lv1. Owned: +1 level up to Lv5. Already Lv5: 30 coins back */
+export const allMax=d=>GACHA.every(s=>d.own.includes(s.id)&&d.lv&&d.lv[s.id]>=MAX_LV);
 export function spin(d,r){
-  if(d.coins<SPIN_COST)return null;
+  if(d.coins<SPIN_COST||allMax(d))return null; // nothing left to get: don't take coins
   const v=r(),k=v<RATES[1]?1:v<RATES[1]+RATES[2]?2:3,pool=GACHA.filter(s=>RARITY[s.id]===k);
   const got=pool[Math.floor(r()*pool.length)%pool.length].id,lv={...(d.lv||{})};
   let coins=d.coins-SPIN_COST,kind,own=d.own;

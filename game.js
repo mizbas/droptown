@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {ITEMS,ICON_OF,NAME_OF,itemPool,rollItem,lidTarget} from './items.js';
-import {SKINS,GACHA,SPIN_COST,RARITY,RATES,EFFECT,loadSkins,coinsFor,spin,record,equip,skinId,effectOf,effectFor} from './skins.js';
+import {SKINS,GACHA,SPIN_COST,RARITY,RATES,EFFECT,allMax,loadSkins,coinsFor,spin,record,equip,skinId,effectOf,effectFor} from './skins.js';
 
 const $=id=>document.getElementById(id);
 const Q=new URLSearchParams(location.search);
@@ -572,7 +572,7 @@ $('skSpin').onclick=()=>{const r=spin(skinData,Math.random);if(!r)return;skinDat
   const nm=SKIN_OF[r.got].name;toast(r.kind==='new'?`NEW！ ${nm}`:r.kind==='up'?`${nm} が Lv${r.lv} にアップ！`:`${nm} は Lv MAX！ 30コインもどった`);tone(660,.1,'square',.08);tone(880,.1,'square',.08,0,.1);tone(1320,.3,'square',.08,0,.2)};
 function renderSkins(fresh){
   $('skCoin').textContent=`コイン ${skinData.coins}`;
-  $('skSpin').disabled=skinData.coins<SPIN_COST;$('skSpin').textContent=`ガチャ（${SPIN_COST}コイン）`;
+  const done=allMax(skinData);$('skSpin').disabled=done||skinData.coins<SPIN_COST;$('skSpin').textContent=done?'コンプリート！ 全部Lv MAX':`ガチャ（${SPIN_COST}コイン）`;
   $('skRate').textContent=`出る確率　★ ${RATES[1]*100}%・★★ ${RATES[2]*100}%・★★★ ${RATES[3]*100}%\nダブるとLvアップ（最大Lv5、そのあとは30コインもどる）`;
   const L=$('skList');L.textContent='';
   for(const s of SKINS){const own=skinData.own.includes(s.id),d=document.createElement('button');
@@ -580,7 +580,7 @@ function renderSkins(fresh){
     const im=document.createElement('img');im.alt='';if(own)im.src=skinCanvas(s.id).toDataURL();d.append(im);
     const t=document.createElement('b');t.textContent=own?s.name:s.cond?s.name:'？';d.append(t);
     {const q=document.createElement('small');q.className='rk';q.textContent=s.cond?'🏆':'★'.repeat(RARITY[s.id]);d.append(q)}
-    if(own){const e=effectOf(skinData,s.id),c=document.createElement('small');c.textContent=`Lv${s.cond?5:skinData.lv[s.id]||1}　${EFFECT[s.id].short}+${Math.round(e.v*100)}%`;c.title=EFFECT[s.id].text;d.append(c)}
+    if(own){const e=effectOf(skinData,s.id),c=document.createElement('small');c.textContent=`${(s.cond?5:skinData.lv[s.id]||1)>=5?'Lv MAX':'Lv'+(skinData.lv[s.id]||1)}　${EFFECT[s.id].short}+${Math.round(e.v*100)}%`;c.title=EFFECT[s.id].text;d.append(c)}
     if(!own&&s.cond){const c=document.createElement('small');c.textContent=s.cond;d.append(c)}
     if(skinData.eq===s.id){const c=document.createElement('small');c.textContent='つけてる';d.append(c)}
     d.onclick=()=>{if(!own)return;skinData=equip(skinData,s.id);saveSkins();renderSkins()};L.append(d)}

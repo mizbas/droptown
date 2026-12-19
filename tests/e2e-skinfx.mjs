@@ -25,6 +25,15 @@ const playable=async p=>{await p.waitForTimeout(3000);for(let t=0;t<60&&await G(
   if(!/Lv4/.test(await G(p,()=>document.querySelector('#skList .sk[data-id="berry"]').textContent)))fail('card did not refresh');
   if(p.errs.length)fail('page errors: '+p.errs.join(' | '));await p.context().close();
 }
+// every gacha skin at Lv5: the button says so and cannot be pressed; cards say Lv MAX
+{const ids=['berry','mint','lemon','donut','melon','star','heart','zebra','rainbow','gold'];
+  const p=await page({v:1,coins:500,own:ids,lv:Object.fromEntries(ids.map(i=>[i,5])),eq:null});
+  await p.click('#bSkin');await p.waitForTimeout(200);
+  const v=await G(p,()=>({t:document.getElementById('skSpin').textContent,dis:document.getElementById('skSpin').disabled,card:document.querySelector('#skList .sk[data-id="mint"]').textContent}));
+  if(!/Lv MAX/.test(v.t)||!v.dis)fail('all max button: '+JSON.stringify(v));
+  if(!/Lv MAX/.test(v.card))fail('card at Lv5: '+v.card);
+  await p.context().close();
+}
 // effects in a solo battle: ゴールド Lv5 starts bigger; CPUs get no effect
 {const p=await page({v:1,coins:0,own:['gold'],lv:{gold:5},eq:'gold'});
   await G(p,()=>__game.startBattle(2));await playable(p);

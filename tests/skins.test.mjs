@@ -96,3 +96,9 @@ test('skinId only lets real skin ids through, never object built-ins',()=>{
   for(const v of ['constructor','__proto__','toString','valueOf','hasOwnProperty','',null,undefined,5,{},'nope'])assert.equal(skinId(v),null,String(v));
   assert.equal(skinId('mint'),'mint');assert.equal(skinId('flame'),'flame');
 });
+
+test('when every gacha skin is Lv5, spin does nothing and allMax says so',()=>{
+  const lv=Object.fromEntries(GACHA.map(s=>[s.id,5])),d={...emptySkins(),coins:500,own:GACHA.map(s=>s.id),lv};
+  assert.equal(SK.allMax(d),true);assert.equal(SK.spin(d,()=>0),null);
+  assert.equal(SK.allMax({...d,lv:{...lv,mint:4}}),false);assert.equal(SK.allMax(emptySkins()),false);
+});
