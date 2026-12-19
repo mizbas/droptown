@@ -147,6 +147,11 @@ const TYPES={
   dash:{v:1,size:.45,h:1.2,item:1,f:()=>[P(B(.2,.55,.16),'#ffd000',.1,.95,0,{rz:-.45}),P(B(.2,.55,.16),'#ffd000',-.1,.42,0,{rz:-.45}),P(B(.42,.14,.16),'#ffb300',0,.68,0)]},
   big:{v:1,size:.45,h:1.2,item:1,f:()=>[P(B(.7,.7,.7),'#06d6a0',0,.45,0),P(Co(.32,.4,4),'#ffffff',0,1.05,0,{ry:Math.PI/4}),P(B(.18,.3,.18),'#ffffff',0,.7,.3)]},
   weight:{v:1,size:.45,h:1,item:1,f:()=>[P(Sp(.42),'#3d405b',0,.42,0),P(To(.2,.07),'#3d405b',0,.92,0),P(B(.5,.1,.1),'#ff7b25',0,.42,.4)]},
+  ufo:{v:1,size:1,h:1.1,boss:1,f:()=>[P(Cy(1,.22,24,.55),'#b8c0cc',0,.42,0),P(Cy(.55,.12,24,1),'#7d8597',0,.62,0),P(Sp(.45),'#8fe3ff',0,.72,0),
+    ...[0,1,2,3,4,5,6,7].map(i=>P(Sp(.09),i%2?'#ffd60a':'#ff4d6d',Math.cos(i*.785)*.82,.42,Math.sin(i*.785)*.82)),P(Cy(.25,.3,10),'#5c677d',0,.15,0)]},
+  robot:{v:1,size:1,h:2.6,boss:1,f:()=>[P(B(.3,.9,.34),'#5c677d',-.28,.45,0),P(B(.3,.9,.34),'#5c677d',.28,.45,0),P(B(1.1,.95,.7),'#e63946',0,1.38,0),
+    P(B(.5,.3,.06),'#ffd60a',0,1.5,.36),P(B(.24,.85,.24),'#adb5bd',-.72,1.35,0),P(B(.24,.85,.24),'#adb5bd',.72,1.35,0),P(B(.62,.5,.55),'#adb5bd',0,2.12,0),
+    P(B(.42,.12,.06),'#8fe3ff',0,2.16,.28),P(Cy(.03,.35,6),'#333',0,2.5,0),P(Sp(.07),'#ff4d6d',0,2.7,0)]},
   box:{v:1,size:.45,h:1.2,item:1,f:()=>[P(B(.8,.8,.8),'#ffc400',0,.45,0),P(B(.84,.12,.84),'#ff9f1c',0,.86,0),P(B(.84,.12,.84),'#ff9f1c',0,.06,0)]},
   skull:{v:1,size:.45,h:1.1,item:1,f:()=>[P(B(.8,.8,.8),'#4a1a7a',0,.45,0),P(Sp(.27),'#ffffff',0,.5,.33),P(B(.1,.1,.08),'#111',-.1,.55,.6),P(B(.1,.1,.08),'#111',.1,.55,.6),P(B(.16,.06,.06),'#111',0,.38,.6)]},
 };
@@ -206,20 +211,20 @@ function drawGround(blocks){
 
 /* ---------- objects: spec[id] is the blueprint, live has what stands now ---------- */
 let spec=[],live=new Map(),objs=[],totalV=0,rules=null;
-const valOf=s=>TYPES[s.t].item?0:TYPES[s.t].size**1.5*(s.gold?4:1);
+const valOf=s=>TYPES[s.t].item?0:(s.sz||TYPES[s.t].size)**1.5*(s.gold?4:1);
 function addSpec(t,x,z,ry,v){
   const T=TYPES[t];if(ry==null)ry=rnd()*6.28;if(v==null)v=rnd()*T.v|0;
   const gold=!T.item&&rules.gold&&rnd()<.035;
   const id=spec.length;spec.push({t,x,z,ry,v,gold});totalV+=valOf(spec[id]);spawnObj(id);return id;
 }
 function spawnObj(id,pop){
-  const s=spec[id],T=TYPES[s.t],g=geoFor(s.t,s.v);
-  const m=new THREE.Mesh(g,s.gold?GOLD:MAT);m.position.set(s.x,0,s.z);m.rotation.y=s.ry;scene.add(m);
-  const o={id,m,t:s.t,item:!!T.item,size:T.size,hh:T.h||g.boundingBox.max.y,x:s.x,z:s.z,y:0,st:0,vy:0,tilt:0,ax:null,h:null,grow:1,
-    a:T.size*T.size*(s.gold?4:1),val:valOf(s),gold:s.gold};
+  const s=spec[id],T=TYPES[s.t],g=geoFor(s.t,s.v),size=s.sz||T.size,k=size/T.size; // a boss is a scaled-up model
+  const m=new THREE.Mesh(g,s.gold?GOLD:MAT);m.position.set(s.x,0,s.z);m.rotation.y=s.ry;m.scale.setScalar(k);scene.add(m);
+  const o={id,m,t:s.t,item:!!T.item,boss:!!T.boss,k,size,hh:(T.h||g.boundingBox.max.y)*k,x:s.x,z:s.z,y:0,st:0,vy:0,tilt:0,ax:null,h:null,grow:1,
+    a:size*size*(s.gold?4:1),val:valOf(s),gold:s.gold};
   o.qy=m.quaternion.clone();o.tip=0;o.tipH=null;
   if(T.item){const sp=new THREE.Sprite(iconMat(s.t));sp.position.y=2.4;sp.renderOrder=10;m.add(sp);o.icon=sp}
-  if(pop){o.grow=0;m.scale.setScalar(.01)}
+  if(pop){o.grow=0;m.scale.setScalar(.01*k)}
   objs.push(o);live.set(id,o);return o;
 }
 function scatter(list,b,inset,tries,fn){
@@ -464,7 +469,7 @@ function show(id){for(const o of['title','setup','net','lobby','over','stages','
 function setupMatch(o){
   mode=o.mode;rules=o.rules;srand(o.seed);genCity(rules.map==='random'||!rules.map?MAPK[(o.seed>>>4)%MAPK.length]:rules.map);clearHoles();paused=false;allT=0;
   mis=mode==='stage'?STAGES[stageIdx].mis.map(([l,t,n])=>({l,t:new Set(t),n,c:0})):[];renderMis();
-  respQ=[];itemQ=[];net.out=[];clearChunks();wl=H2;setLim(H2,false);warned=false;sd=false;nextCut=0;spect=false;
+  respQ=[];itemQ=[];net.out=[];bossReset();clearChunks();wl=H2;setLim(H2,false);warned=false;sd=false;nextCut=0;spect=false;
   eatV=cnt=combo=0;lvl=1;lastTick=0;left=rules.time;elapsed=0;$('feed').textContent='';$('combo').style.opacity=0;
   const spots=[];for(let i=0;i<=N;i++)for(let j=0;j<=N;j++)spots.push([roadC(i),roadC(j)]);
   for(let i=spots.length-1;i>0;i--){const j=rnd()*(i+1)|0;[spots[i],spots[j]]=[spots[j],spots[i]]}
@@ -706,7 +711,7 @@ function tipUpdate(o,dt){
 }
 function startFall(o,h){
   const keep=h&&o.tip>0&&o.tipH===h;
-  o.st=1;o.h=h;o.vy=0;o.m.scale.setScalar(1);o.grow=1;if(o.mw){o.m.material=o.gold?GOLD:MAT;o.mw=0}
+  o.st=1;o.h=h;o.vy=0;o.m.scale.setScalar(o.k);o.grow=1;if(o.mw){o.m.material=o.gold?GOLD:MAT;o.mw=0}
   if(keep){o.tilt=o.tip*.6;o.x=o.m.position.x;o.z=o.m.position.z;o.y=o.m.position.y}
   else{o.tilt=0;o.m.quaternion.copy(o.qy);o.m.position.y=0;o.y=0}
   if(h){const dx=h.x-o.x,dz=h.z-o.z,l=Math.hypot(dx,dz)||1;o.ax=new THREE.Vector3(dz/l,0,-dx/l)}
@@ -719,7 +724,8 @@ function fallDone(o){ // both sides: object finished dropping
   scene.remove(o.m);live.delete(o.id);
   if(o.h===me&&!o.item){combo++;comboT=.7;gulp(o);if(combo>=5){const c=$('combo');c.textContent=combo+'コンボ';c.style.opacity=1}}
   if(!isSim())return;
-  if(!o.item&&rules.resp)respQ.push({id:o.id,at:clock+rules.resp});
+  if(o.boss){bossGone(o.h&&o.h.alive?o.h:null,o.t);ev(['be',o.h&&o.h.alive?o.h.i:-1,o.t])}
+  else if(!o.item&&rules.resp)respQ.push({id:o.id,at:clock+rules.resp});
   const h=o.h;if(!h||!h.alive||o.item)return;
   h.area+=o.a;grow(h);
   if(!h.vac)h.gauge=Math.min(1,h.gauge+.012+o.a/(h.rB*h.rB)*.25);
@@ -811,6 +817,7 @@ function simStep(dt){
     spawnObj(q.id,true);ev(['r',q.id]);
   }
   itemQ=itemQ.filter(t=>{if(t<=clock){spawnItem();return false}return true});
+  if(mode==='battle')bossStep();
   for(const h of holes){if(!h.alive)continue;
     let mx=0,mz=0;
     if(h.kind==='me')[mx,mz]=myInput();
@@ -854,6 +861,44 @@ function simStep(dt){
   const humans=holes.filter(h=>h.kind!=='cpu'&&h.alive).length;
   if(left<=0||aliveHoles().length<=1||humans===0)endMatch(left<=0?'time':'last');
 }
+/* ---------- 大物イベント: a giant UFO / robot drops in mid-battle; only a big hole can eat it ---------- */
+const BOSS_NAME={ufo:'巨大UFO',robot:'巨大ロボ'};
+let bossId=-1,bossUntil=0,bossNext=60,flyers=[],beam=null;
+function bossStep(){ // sim side, battle only
+  if(bossId>=0){const o=live.get(bossId);
+    if(!o){bossId=-1;bossNext=elapsed+80;return}
+    if(o.st===0&&elapsed>=bossUntil){bossFly(o);ev(['bx',o.id]);bossId=-1;bossNext=elapsed+80}
+    return}
+  if(elapsed<bossNext)return;
+  const A=aliveHoles();if(A.length<2)return;
+  const size=+Math.max(2.5,Math.max(...A.map(h=>h.r))*.8).toFixed(2),L=Math.max(0,(Math.min(lim,wl)-size-1.5)*.65); // near the middle, inside the floor that is about to stay
+  let x=0,z=0;
+  for(let n=0;n<40;n++){const tx=(Math.random()*2-1)*L,tz=(Math.random()*2-1)*L;
+    if(A.every(h=>Math.hypot(h.x-tx,h.z-tz)>h.r+size+2)){x=tx;z=tz;break}}
+  x=+x.toFixed(2);z=+z.toFixed(2);
+  const t=Math.random()<.5?'ufo':'robot',ry=+(Math.random()*6.28).toFixed(2),id=spec.length;
+  spec.push({t,x,z,ry,v:0,gold:false,sz:size});spawnObj(id,true);
+  bossId=id;bossUntil=elapsed+40;ev(['bs',id,t,x,z,ry,size]);bossShout(t);
+}
+function bossShout(t){toast(BOSS_NAME[t]+' 出現！');feed(BOSS_NAME[t]+' があらわれた');tone(260,.35,'square',.1);tone(390,.35,'square',.1,0,.3);tone(520,.5,'square',.1,0,.6)}
+function bossFly(o){ // both sides: nobody ate it, it leaves
+  live.delete(o.id);const i=objs.indexOf(o);if(i>=0)objs.splice(i,1);
+  flyers.push({m:o.m,t:0});toast(BOSS_NAME[o.t]+' は飛んでいった…');feed(BOSS_NAME[o.t]+' は飛んでいった');
+}
+function bossGone(h,t){ // both sides: it was swallowed (h) or fell off the edge (null)
+  if(isSim()){bossId=-1;bossNext=elapsed+80}
+  if(!h){toast(BOSS_NAME[t]+' は落ちていった…');feed(BOSS_NAME[t]+' は落ちていった');return}
+  toast((h===me?'あなた':h.name)+'が '+BOSS_NAME[t]+' を飲み込んだ！');feed(`${h.name} が ${BOSS_NAME[t]} を飲み込んだ`);
+  tone(160,.6,'sawtooth',.12,50);tone(660,.2,'square',.08,0,.2);tone(990,.35,'square',.08,0,.4);
+}
+function bossLook(o,dt){ // both sides, every frame: the light beam over the boss, and leavers flying up
+  if(o){if(!beam){beam=new THREE.Mesh(new THREE.CylinderGeometry(1,1,60,24,1,true),new THREE.MeshBasicMaterial({color:0xfff3b0,transparent:true,opacity:.22,depthWrite:false,blending:THREE.AdditiveBlending,side:THREE.DoubleSide}));beam.renderOrder=5}
+    if(!beam.parent)scene.add(beam);beam.position.set(o.x,30,o.z);beam.scale.set(o.size*.95,1,o.size*.95);beam.material.opacity=.1+Math.sin(clock*4)*.04}
+  else if(beam&&beam.parent)scene.remove(beam);
+  for(let i=flyers.length-1;i>=0;i--){const f=flyers[i];f.t+=dt;f.m.position.y+=dt*(4+f.t*14);f.m.rotation.y+=dt*(2+f.t*3);
+    if(f.t>2.5){scene.remove(f.m);flyers.splice(i,1)}}
+}
+function bossReset(){bossId=-1;bossNext=60;for(const f of flyers)scene.remove(f.m);flyers=[];if(beam&&beam.parent)scene.remove(beam)}
 function sdWarn(){toast('サドンデス！');tone(220,.4,'square',.1);tone(330,.5,'square',.1,0,.35)}
 function fallOut(h){ // sim side: hole left the ground
   h.alive=false;h.rank=aliveHoles().length+1;ev(['o',h.i,h.rank]);fallFx(h);
@@ -989,6 +1034,9 @@ function applySnap(d){
     else if(k==='k'){const a=holes[e[1]],b=holes[e[2]];if(a&&b&&b.alive){b.rank=e[3]|0;killFx(a,b)}}
     else if(k==='fx'){const h=holes[e[1]];if(h)fxShow(h,e[2])}
     else if(k==='lr')launchRock(e[1],e[2]);
+    else if(k==='bs'){if(TYPES[e[2]]&&TYPES[e[2]].boss&&!live.has(e[1])){spec[e[1]]={t:e[2],x:+e[3],z:+e[4],ry:+e[5]||0,v:0,gold:false,sz:Math.max(1,Math.min(40,+e[6]||1))};spawnObj(e[1],true);bossShout(e[2])}}
+    else if(k==='bx'){const o=live.get(e[1]);if(o&&o.boss&&o.st===0)bossFly(o)}
+    else if(k==='be'){if(TYPES[e[2]]&&TYPES[e[2]].boss)bossGone(holes[e[1]]||null,e[2])}
     else if(k==='lh'){if(holes[e[1]]===me)lidHitMe=true}
     else if(k==='sh')shrinkWarn();
     else if(k==='sd'){sd=true;sdWarn()}
@@ -1199,9 +1247,10 @@ function frame(now){
   MAT_E.emissiveIntensity=.24+Math.sin(clock*5)*.1;
   if(comboT>0){comboT-=dt;if(comboT<=0){combo=0;$('combo').style.opacity=0}}
   // objects: visuals + falling
+  let bo=null;
   for(let i=objs.length-1;i>=0;i--){const o=objs[i];
-    if(o.st===0){
-      if(o.grow<1){o.grow=Math.min(1,o.grow+dt*2.5);o.m.scale.setScalar(Math.max(.01,backOut(o.grow)))}
+    if(o.st===0){if(o.boss)bo=o;
+      if(o.grow<1){o.grow=Math.min(1,o.grow+dt*2.5);o.m.scale.setScalar(Math.max(.01,backOut(o.grow))*o.k)}
       if(o.item){o.m.position.y=.25+Math.sin(clock*3+o.id)*.15;o.m.rotation.y+=dt*1.6;o.icon.scale.setScalar(1.7+(me?me.r*.3:0));continue}
       let want=0;
       if(o.hh>2.4){ // fade tall things standing between the camera and my hole
@@ -1223,10 +1272,11 @@ function frame(now){
       o.vy-=(o.h?42:14)*dt;o.y+=o.vy*dt;
       if(o.tilt<1.25){const a=Math.min(dt*(o.h?3.8:1.5),1.25-o.tilt);o.m.rotateOnWorldAxis(o.ax,a);o.tilt+=a}
       o.m.position.set(o.x,o.y,o.z);
-      if(o.h){const k=Math.min(1,-o.y/(o.hh+5));o.m.scale.setScalar(Math.max(.15,1-k*.85));o.m.rotateOnWorldAxis(Y_AX,dt*(2+k*4))}
+      if(o.h){const k=Math.min(1,-o.y/(o.hh+5));o.m.scale.setScalar(Math.max(.15,1-k*.85)*o.k);o.m.rotateOnWorldAxis(Y_AX,dt*(2+k*4))}
       if(o.y<-(o.h?o.hh+5:o.hh+1)){objs.splice(i,1);fallDone(o)}
     }
   }
+  bossLook(bo,dt);
   for(let i=chunks.length-1;i>=0;i--){const c=chunks[i];if(c.delay>0){c.delay-=dt;continue}
     c.vy-=30*dt;c.m.position.y+=c.vy*dt;c.m.rotation.x+=c.rx*dt;c.m.rotation.z+=c.rz*dt;
     if(c.m.position.y<-45){scene.remove(c.m);chunks.splice(i,1)}}
@@ -1276,4 +1326,4 @@ window.__game={skinGlow(i){const h=holes[i];return h&&h.skinM?+h.skinM.material.
   boxes(){return objs.filter(o=>o.t==='box'&&!o.st).length},boxesNearMe(){return objs.filter(o=>o.t==='box'&&!o.st&&Math.hypot(o.x-me.x,o.z-me.z)<me.r+1).length},
   placeBox(){const id=spec.length;spec.push({t:'box',x:me.x,z:me.z,ry:0,v:0,gold:false});spawnObj(id,true);ev(['ia',id,'box',+me.x.toFixed(2),+me.z.toFixed(2)])},
   startBattle(n){audio();net.role='solo';setupMatch({mode:'battle',rules:{...readRules(),cpu:n},seed:Math.random()*1e9|0,names:['あなた'],myIdx:0})},quit(){paused=false;toTitle('')},startCut,get trail(){return [trail.length,me&&+me.x.toFixed(1),me&&+me.z.toFixed(1),cutLast]},get grid(){let a=[0,0,0];for(const v of grid)a[v]++;return a},pressVac,get gauge(){return me&&me.gauge},fillAll(){for(const h of holes)h.gauge=1},get vacs(){return holes.map(h=>+(h.vac>0))},startSolo,startStage,get mis(){return mis.map(m=>[m.l,m.c,m.n])},get paused(){return paused},types(){const c={};for(const o of objs)if(!o.st)c[o.t]=(c[o.t]||0)+1;return c},get map(){return mapKey},get me(){return me&&[me.x,me.z,me.r,left]},list(){return objs.filter(o=>!o.st).map(o=>[o.t,o.x,o.z,o.size])},get st(){return st},get role(){return net.role},get objs(){return objs.length},set move(v){[ix,iz]=v},
-  get holes(){return holes.map(h=>[h.name,h.alive,+h.r.toFixed(2),+h.x.toFixed(1),+h.z.toFixed(1)])},skip(s){left-=s;elapsed+=s},get code(){return net.code},get zone(){return [+lim.toFixed(1),+wl.toFixed(1)]},get cnt(){return cnt},get items(){return objs.filter(o=>o.item&&!o.st).map(o=>[o.t,+o.x.toFixed(1),+o.z.toFixed(1)])}};
+  get holes(){return holes.map(h=>[h.name,h.alive,+h.r.toFixed(2),+h.x.toFixed(1),+h.z.toFixed(1)])},skip(s){left-=s;elapsed+=s},boss(){const o=objs.find(o=>o.boss&&o.st===0);return o?{t:o.t,size:o.size,x:o.x,z:o.z}:null},beam(){return !!(beam&&beam.parent)},tp(i,x,z){const h=holes[i];if(h){h.x=x;h.z=z}},get code(){return net.code},get zone(){return [+lim.toFixed(1),+wl.toFixed(1)]},get cnt(){return cnt},get items(){return objs.filter(o=>o.item&&!o.st).map(o=>[o.t,+o.x.toFixed(1),+o.z.toFixed(1)])}};
