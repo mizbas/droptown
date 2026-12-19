@@ -88,5 +88,17 @@ const battle=async(p,cpu=3)=>{await G(p,n=>__game.startBattle(n),cpu);await p.wa
   console.log('task4 cpu used',JSON.stringify(left));
   await p.context().close();
 }
+// --- Task 5: 自分の街 is gone, the title shows the normal town, old save data stays
+{const ctx=await b.newContext({viewport:{width:600,height:800}}),p=await ctx.newPage();p.errs=[];p.on('pageerror',e=>p.errs.push(e.message));
+  await p.addInitScript(()=>localStorage.setItem('droptown-home','{"v":1,"stock":{"cow":5},"seen":{}}'));
+  await p.goto(URL+'?t='+Date.now());await p.waitForTimeout(1200);
+  const r=await G(p,()=>({btn:!!document.getElementById('bHome'),view:!!document.getElementById('homeV'),map:__game.map,save:localStorage.getItem('droptown-home'),ver:document.querySelector('.ver').textContent}));
+  if(r.btn||r.view)fail('自分の街 UI still there');
+  if(r.map==='home')fail('title still shows the underground town');
+  if(!r.save)fail('old save data was removed');
+  if(r.ver!=='v1.10.0')fail('version label: '+r.ver);
+  if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
+  console.log('task5',JSON.stringify(r));await ctx.close();
+}
 await b.close();
 if(!process.exitCode)console.log('ok');

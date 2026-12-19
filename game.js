@@ -2,7 +2,6 @@
 import * as THREE from 'three';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {ITEMS,ICON_OF,NAME_OF,itemPool,rollItem,lidTarget} from './items.js';
-import {loadHome,addStock,allocate,residents,pending,markSeen,storage,LABEL,LANDMARKS as LANDMARK_ORDER} from './home.js';
 
 const $=id=>document.getElementById(id);
 const Q=new URLSearchParams(location.search);
@@ -172,11 +171,9 @@ const THEMES={
     blocks:[['water',.28],['dock',.32],['warehouse',.2],['houses',.2]],special:[['ship',1],['lighthouse',1]],carRate:.34,car:()=>{const r=rnd();return r<.45?'truck':r<.6?'forklift':'car'}},
   park:{name:'遊園地',light:'day',road:'#f0d9ac',line:'#ffffff',walk:'#fff3dc',curb:'#e2c38e',zebra:0,outer:'#8fd46e',
     blocks:[['rides',.4],['stalls',.32],['garden',.28]],special:[['wheel',1]],carRate:0},
-  home:{name:'地下の街',light:'cave',road:'#5c4838',line:null,walk:'#6b5546',curb:'#3e3028',zebra:0,outer:'#33261e',blocks:[['empty',1]],special:[],carRate:0},
 };
-const MAPK=Object.keys(THEMES).filter(k=>k!=='home');
+const MAPK=Object.keys(THEMES);
 const LIGHTS={day:{sky:0xbfe3f2,hs:0xffffff,hg:0x7d8f6a,hi:2.2,sc:0xfff4e0,si:2.4,sp:[-40,80,30]},
-  cave:{sky:0x2a1f3d,hs:0xffd9a8,hg:0x3a2a40,hi:1.9,sc:0xffc27a,si:1.8,sp:[-30,60,40]},
   dusk:{sky:0xf6b08e,hs:0xffe6d2,hg:0x6a5872,hi:1.9,sc:0xffb07a,si:2.4,sp:[-70,42,40]}};
 let TH=THEMES.town,mapKey='town';
 function applyTheme(){const L=LIGHTS[TH.light];scene.background.set(L.sky);scene.fog.color.set(L.sky);hemi.color.set(L.hs);hemi.groundColor.set(L.hg);hemi.intensity=L.hi;
@@ -271,7 +268,7 @@ function fillBlock(b){
   }
 }
 function genCity(key){
-  mapKey=THEMES[key]&&key!=='home'?key:'town';TH=THEMES[mapKey];applyTheme();cutClear();clearHomeDeco();
+  mapKey=THEMES[key]?key:'town';TH=THEMES[mapKey];applyTheme();cutClear();
   for(const o of objs)scene.remove(o.m);objs=[];live.clear();spec=[];totalV=0;
   const blocks=[],spc=new Map();
   for(const [t,n] of TH.special)for(let k=0;k<n;){const c=(1+rnd()*(N-2)|0)*N+(1+rnd()*(N-2)|0);if(!spc.has(c)){spc.set(c,t);k++}}
@@ -303,82 +300,6 @@ function genCity(key){
     for(let t=a0;t<=a1;t+=1.05)along?addSpec(ST,t,c,0):addSpec(ST,c,t,0)}
   for(let n=0;n<3;n++){const i=rnd()*(N+1)|0,j=rnd()*(N+1)|0;if(i===2&&j===2)continue;
     for(let a=-1.5;a<=1.5;a+=1)for(let b=-1.5;b<=1.5;b+=1)addSpec(ST,roadC(i)+a*1.05,roadC(j)+b*1.05,0)}
-}
-
-/* ---------- 地下の街: the title screen shows my own town ---------- */
-// where each kind of thing stands inside its plot, relative to the plot centre: [x,z,ry]
-const PLOT_SLOTS=(()=>{
-  let sd=12345;const r=()=>(sd=(sd*16807)%2147483647)/2147483647;
-  const grid=(n,cols,dx,dz,x0,z0,ry=0)=>Array.from({length:n},(_,k)=>[x0+(k%cols)*dx,z0+Math.floor(k/cols)*dz,ry]);
-  const ring=(n,rad,a0=0)=>Array.from({length:n},(_,k)=>{const a=a0+k/n*Math.PI*2;return[Math.cos(a)*rad,Math.sin(a)*rad,r()*6.28]});
-  const area=(n,x0,z0,x1,z1)=>Array.from({length:n},()=>[x0+r()*(x1-x0),z0+r()*(z1-z0),r()*6.28]);
-  const edge=n=>Array.from({length:n},(_,k)=>{const s=-6+(k%5)*3,e=k/5|0;return e?[6.6,s,Math.PI/2]:[s,-6.6,0]});
-  return{
-    houses:{house:[[-3.6,-3.6,0],[3.6,-3.6,0],[-3.6,3.6,Math.PI],[3.6,3.6,Math.PI]],tree:[[0,-6,0],[0,6,0],[-6.2,0,0],[6.2,0,0],[-6.2,-6.2,0],[6.2,6.2,0]],person:area(20,-1.4,-6,1.4,6)},
-    park:{tree:ring(8,5.6),bush:ring(8,3.4,.4),bench:[[-2,0,0],[2,0,0],[0,1.6,0]]},
-    shops:{shop:[[-4.6,-3.8,0],[4.6,-3.8,0],[0,4.2,Math.PI]],car:grid(6,3,3,1.6,-3,-.6,0),person:area(15,-6,1.2,6,2.2)},
-    farm:{crop:grid(30,6,2.2,2.2,-6.5,-6.5),hay:[[4,4,0],[5.6,4,0],[4,5.6,0],[5.6,5.6,0]],tractor:[[-3,5,0]]},
-    symbol:{landmark:[[0,0,0]]},
-    ranch:{cow:area(5,-4.5,-4.5,4.5,0),sheep:area(5,-4.5,1,4.5,4.5),fence:edge(10)},
-    port:{boat:[[-3.5,4,0],[3.5,4,0]],container:grid(6,2,6.4,2.9,-3.2,-6),crate:area(10,-6,1.6,6,2.2)},
-    fun:{carousel:[[0,0,0]],cup:[[-5,-5,0],[5,-5,0],[-5,5,0],[5,5,0],[0,-5.6,0]],balloon:area(15,-6.4,-6.4,6.4,6.4).filter(p=>Math.hypot(p[0],p[1])>4.2).concat(area(15,-6,4.6,6,6.4)).slice(0,15)},
-    city:{building:[[-4,-4,0],[4,-4,0],[0,4,0]],taxi:grid(5,5,2.6,1,-5.2,.2,0)},
-  };
-})();
-const PLOT_COL={houses:'#a9dc8c',park:'#86cf6d',shops:'#e7e0d2',farm:'#9a7448',symbol:'#d9c8ff',ranch:'#9bd66f',port:'#3f8fd6',fun:'#ffd6e8',city:'#d8d2c6'};
-for(const k in PLOT_COL)BLK['ok_'+k]=PLOT_COL[k];BLK.plot='#7a6450';BLK.empty='#4d3c30';
-let homeSigns=[],walkers=[],homePlaced=0,homeDone=[],falls=[],newDone=[];
-function signMat(text,ok){
-  const c=document.createElement('canvas');c.width=256;c.height=72;const g=c.getContext('2d');
-  g.fillStyle=ok?'#06d6a0':'rgba(29,23,48,.75)';g.beginPath();g.roundRect(4,4,248,64,32);g.fill();
-  g.fillStyle='#fff';g.font='bold 34px "M PLUS Rounded 1c",sans-serif';g.textAlign='center';g.textBaseline='middle';g.fillText(text,128,38);
-  const t=new THREE.CanvasTexture(c);t.colorSpace=THREE.SRGBColorSpace;return new THREE.SpriteMaterial({map:t,transparent:true,fog:false});
-}
-function clearHomeDeco(){for(const s of homeSigns){scene.remove(s);s.material.map.dispose();s.material.dispose()}homeSigns=[];walkers=[];falls=[];newDone=[]}
-function genHome(home){
-  mapKey='home';TH=THEMES.home;applyTheme();cutClear();clearHomeDeco();
-  for(const o of objs)scene.remove(o.m);objs=[];live.clear();spec=[];totalV=0;
-  const keep=rules;rules={...STAGE_RULES,gold:false};srand(777);
-  const plots=allocate(home),before=allocate({stock:home.seen}),blocks=[];
-  newDone=plots.filter((p,i)=>p.done&&!before[i].done).map(p=>p.name);
-  for(let i=0;i<N;i++)for(let j=0;j<N;j++){const inner=i>0&&i<4&&j>0&&j<4,p=inner?plots[(j-1)*3+(i-1)]:null;
-    blocks.push({x:blockX(i),z:blockX(j),type:p?(p.done?'ok_'+p.id:'plot'):'empty',p})}
-  drawGround(blocks);
-  homePlaced=0;homeDone=plots.filter(p=>p.done).map(p=>p.id);
-  const lm=LANDMARK_ORDER.find(t=>(home.stock[t]||0)>0);
-  for(const b of blocks){if(!b.p)continue;const cx=b.x+BS/2,cz=b.z+BS/2,S=PLOT_SLOTS[b.p.id];
-    for(const [t,n] of Object.entries(b.p.have)){const type=t==='landmark'?lm:t;
-      const old=before[plots.indexOf(b.p)].have[t]||0;
-      for(let k=0;k<n;k++){const [x,z,ry]=S[t][k],id=addSpec(type,cx+x,cz+z,ry);homePlaced++;
-        // things that arrived since the last visit drop in from the sky (at most 80 per show)
-        if(k>=old&&falls.length<80){const o=live.get(id);falls.push({o,y:0,vy:0,delay:0})}}}
-    const sp=new THREE.Sprite(signMat(b.p.done?b.p.name+' ✓':b.p.name,b.p.done));sp.scale.set(6,1.7,1);sp.position.set(cx,b.p.id==='symbol'?20:9,cz-BS/2+1.5);scene.add(sp);homeSigns.push(sp)}
-  // residents stroll along the paths between the plots
-  const nW=Math.min(60,residents(home));
-  for(let k=0;k<nW;k++){const along=k%2===0,line=roadC(1+(k>>1)%4),s=roadC(1)+rnd()*(roadC(4)-roadC(1)),off=(rnd()-.5)*3;
-    const id=addSpec('person',along?s:line+off,along?line+off:s,along?0:Math.PI/2);const o=live.get(id);
-    walkers.push({o,along,dir:rnd()<.5?-1:1,sp:.9+rnd()*.8})}
-  rules=keep;
-  falls.forEach((f,k)=>{f.t=null;f.d=.5+k/Math.max(1,falls.length)*1.3;f.h=26+rnd()*8;f.o.m.visible=false});
-  if(Object.keys(pending(home)).length){homeData=markSeen(home);saveHome()}
-}
-function dropHome(){
-  if(!falls.length)return;
-  // driven by the wall clock so a slow frame rate can't stretch the show
-  const now=performance.now()/1000;
-  for(const f of falls){if(f.t==null)f.t=now+f.d;  // the show's clock starts on the first drawn frame
-    const e=now-f.t;if(e<0)continue;f.o.m.visible=true;
-    const y=f.h-30*e*e;
-    if(y<=0){f.done=true;f.o.m.position.y=0;tone(300+rnd()*200,.08,'triangle',.05,140)}else f.o.m.position.y=y}
-  falls=falls.filter(f=>!f.done);
-  if(!falls.length&&newDone.length){toast(newDone.map(n=>n+' 完成！').join(' '));tone(784,.12,'square',.09);tone(988,.12,'square',.09,0,.12);tone(1319,.3,'square',.09,0,.24);newDone=[]}
-}
-function walkHome(dt){
-  if(mapKey!=='home'||st==='play')return;
-  const lo=roadC(1)-2,hi=roadC(4)+2;
-  for(const w of walkers){const o=w.o;if(o.st)continue;
-    if(w.along){o.x+=w.dir*w.sp*dt;if(o.x<lo||o.x>hi)w.dir*=-1}else{o.z+=w.dir*w.sp*dt;if(o.z<lo||o.z>hi)w.dir*=-1}
-    o.m.position.x=o.x;o.m.position.z=o.z;o.m.rotation.y=w.along?(w.dir>0?0:Math.PI):(w.dir>0?-Math.PI/2:Math.PI/2);o.qy.copy(o.m.quaternion)}
 }
 
 /* ---------- holes ---------- */
@@ -495,11 +416,6 @@ function renderStages(){
 }
 function openStages(){renderStages();show('stages');const b=[...$('stList').children].filter(x=>!x.disabled).pop();b&&b.focus({preventScroll:true})}
 
-/* ---------- 地下の街: everything my hole swallows is delivered home ---------- */
-let homeData=loadHome((()=>{try{return localStorage.getItem('droptown-home')}catch(e){return null}})()),gotT={};
-const saveHome=()=>{try{localStorage.setItem('droptown-home',JSON.stringify(homeData))}catch(e){}};
-function deliver(){const n=Object.values(gotT).reduce((a,b)=>a+b,0);if(n){homeData=addStock(homeData,gotT);saveHome()}gotT={};return n}
-
 /* ---------- game state ---------- */
 let mode='stage',st='title',left=75,eatV=0,cnt=0,combo=0,comboT=0,lvl=1,lastTick=0,lim=H2,respQ=[],itemQ=[],warned=false,sd=false,nextCut=0,cd=0,elapsed=0,spect=false,matchOn=false;
 const lvOf=R=>Math.floor((R-1.2)/.8)+1;
@@ -507,9 +423,8 @@ let best=0,bestRank=0;try{best=+localStorage.getItem('droptown-best')||0;bestRan
 const showBest=()=>$('bestT').textContent=[stars.some(Boolean)?`ステージ ★${stars.reduce((a,b)=>a+(b|0),0)}/${STAGES.length*3}`:'',bestRank?`バトル 最高 ${bestRank}位`:''].filter(Boolean).join('　');showBest();
 const isSim=()=>net.role!=='client';
 
-function show(id){for(const o of['title','setup','net','lobby','over','stages','pause','homeV'])$(o).hidden=o!==id}
+function show(id){for(const o of['title','setup','net','lobby','over','stages','pause'])$(o).hidden=o!==id}
 function setupMatch(o){
-  deliver();
   mode=o.mode;rules=o.rules;srand(o.seed);genCity(rules.map==='random'||!rules.map?MAPK[(o.seed>>>4)%MAPK.length]:rules.map);clearHoles();paused=false;allT=0;
   mis=mode==='stage'?STAGES[stageIdx].mis.map(([l,t,n])=>({l,t:new Set(t),n,c:0})):[];renderMis();
   respQ=[];itemQ=[];net.out=[];clearChunks();wl=H2;setLim(H2,false);warned=false;sd=false;nextCut=0;spect=false;
@@ -534,8 +449,7 @@ function startStage(i){if(!unlocked(i))return;audio();stageIdx=i;net.role='solo'
   setupMatch({mode:'stage',rules:{...STAGE_RULES,time:S.time,map:S.map},seed:1000+i*7919,names:['あなた'],myIdx:0})}
 function startSolo(m){if(m==='stage')return startStage(stageIdx);if(m==='cut')return startCut();audio();net.role='solo';setupMatch({mode:m,rules:m==='stage'?STAGE_RULES:{...readRules()},seed:Math.random()*1e9|0,names:['あなた'],myIdx:0})}
 function toTitle(to){
-  deliver();
-  leaveNet();matchOn=false;paused=false;st='title';rules=STAGE_RULES;srand(Math.random()*1e9|0);if(to==='stages')genCity(STAGES[stageIdx].map);else genHome(homeData);clearHoles();clearChunks();wl=H2;setLim(H2,false);
+  leaveNet();matchOn=false;paused=false;st='title';rules=STAGE_RULES;srand(Math.random()*1e9|0);genCity(to==='stages'?STAGES[stageIdx].map:MAPK[Math.random()*MAPK.length|0]);clearHoles();clearChunks();wl=H2;setLim(H2,false);
   $('hud').hidden=true;$('mis').hidden=true;$('fx').hidden=true;$('stick').style.display='none';pointer=null;
   if(to==='stages')openStages();else{show('title');$('bStage').focus({preventScroll:true})}
 }
@@ -562,7 +476,6 @@ function endMatch(why){
   showFinal(why);
 }
 function showFinal(why){
-  const got=deliver();
   st='over';$('hud').hidden=true;$('mis').hidden=true;$('fx').hidden=true;$('stick').style.display='none';pointer=null;$('combo').style.opacity=0;
   for(const h of holes){h.lab.style.display='none';h.arw.style.display='none'}
   let nb=false,head,big,sub,row;
@@ -584,14 +497,13 @@ function showFinal(why){
   }
   overCard(head,big,sub,nb,row,false);
   if(mode==='stage'){$('next').hidden=!(stageIdx+1<STAGES.length&&unlocked(stageIdx+1));$('toTitle').textContent='ステージ選択'}
-  $('rHome').hidden=!got;$('rHome').textContent=`地下の街に ${got}コ 届いた`;
   if(mode==='cut'||(mode==='stage'?mis.some(m=>m.c>=m.n):me.rank===1)){tone(523,.15,'triangle',.15);tone(659,.15,'triangle',.15,0,.15);tone(784,.4,'triangle',.18,0,.3)}
   else{tone(392,.2,'triangle',.15);tone(330,.2,'triangle',.15,0,.2);tone(262,.5,'triangle',.18,0,.4)}
   showBest();
 }
 function overCard(head,big,sub,nb,row,watching){
   $('rHead').textContent=head;$('rBig').textContent=big;$('rSub').textContent=sub;$('nb').hidden=!nb;
-  $('next').hidden=true;$('rHome').hidden=true;$('rRow').textContent='';for(const [a,b] of row){const d=document.createElement('div');d.textContent=a;const e=document.createElement('b');e.textContent=b;d.append(e);$('rRow').append(d)}
+  $('next').hidden=true;$('rRow').textContent='';for(const [a,b] of row){const d=document.createElement('div');d.textContent=a;const e=document.createElement('b');e.textContent=b;d.append(e);$('rRow').append(d)}
   const r=net.role;
   $('again').hidden=r==='client'||watching;$('again').textContent=r==='host'?'ロビーへ':'もう一回';
   $('rWait').hidden=!(r==='client'||watching);
@@ -600,14 +512,7 @@ function overCard(head,big,sub,nb,row,watching){
   setTimeout(()=>{if(st==='over'||spect)show('over')},watching?900:500);
 }
 $('bStage').onclick=()=>{audio();openStages()};
-$('bHome').onclick=()=>{renderHome();show('homeV')};
-$('bBack4').onclick=()=>show('title');
-function renderHome(){
-  $('hmList').innerHTML=allocate(homeData).map(p=>`<div class="hp${p.done?' done':''}" data-id="${p.id}"><b>${p.name}${p.done?' ✓':''}</b>`+
-    Object.entries(p.need).map(([t,n])=>{const nm=LABEL[t]||t,h=p.have[t];return h>=n?`${nm} ${h}/${n}`:`<i>${nm}</i> ${h}/${n}`}).join('<br>')+'</div>').join('');
-  $('hmSum').textContent=`住人 ${residents(homeData)}人 ・ 倉庫 ${storage(homeData)}コ`;
-}
-$('bBack3').onclick=()=>{if(mapKey!=='home')genHome(homeData);show('title')};
+$('bBack3').onclick=()=>show('title');
 $('next').onclick=()=>startStage(stageIdx+1);
 $('bBattle').onclick=()=>{$('rulesHome').append($('rules'));$('rules').removeAttribute('aria-disabled');paintRules(uiRules);show('setup')};
 $('bGo').onclick=()=>startSolo('battle');
@@ -744,7 +649,7 @@ function startFall(o,h){
   else{o.tilt=0;o.m.quaternion.copy(o.qy);o.m.position.y=0;o.y=0}
   if(h){const dx=h.x-o.x,dz=h.z-o.z,l=Math.hypot(dx,dz)||1;o.ax=new THREE.Vector3(dz/l,0,-dx/l)}
   else{const a=Math.random()*6.28;o.ax=new THREE.Vector3(Math.cos(a),0,Math.sin(a))}
-  if(h===me&&!o.item){cnt++;if(mode!=='cut')gotT[o.t]=(gotT[o.t]||0)+1;
+  if(h===me&&!o.item){cnt++;
     if(o.size>=Math.max(1.6,me.rT*.42)){shake=Math.min(1.4,shake+.3+o.size*.12);if(net.role==='solo')hitstop=Math.max(hitstop,.06+Math.min(.09,o.size*.012))}}
 }
 function simFall(o,h){startFall(o,h);ev(['f',o.id,h?h.i:-1]);if(o.item){if(h)itemFx(h,o.t);if(!o.drop)itemQ.push(clock+6)}}
@@ -1227,7 +1132,7 @@ function frame(now){
   {const ib=$('itm'),on=st==='play'&&mode==='battle'&&!spect&&!!me&&me.alive&&!!me.hold;ib.hidden=!on;if(on&&ib.dataset.t!==me.hold){ib.dataset.t=me.hold;ib.querySelector('span').textContent=ICON_OF[me.hold];ib.setAttribute('aria-label',NAME_OF[me.hold]+'を使う')}}
   {const vb=$('vac'),on=st==='play'&&mode!=='cut'&&!spect&&!!me&&me.alive;vb.hidden=!on;
     if(on){const g=me.vac>0?1:me.gauge;vb.style.setProperty('--g',(g*100).toFixed(1)+'%');vb.classList.toggle('full',me.gauge>=1&&!me.vac);vb.classList.toggle('on',me.vac>0)}}
-  swirl(dt);cutVisual(dt);if(st==='play'&&!paused)rockStep(dt);walkHome(dt);dropHome();
+  swirl(dt);cutVisual(dt);if(st==='play'&&!paused)rockStep(dt);
   MAT_E.emissiveIntensity=.24+Math.sin(clock*5)*.1;
   if(comboT>0){comboT-=dt;if(comboT<=0){combo=0;$('combo').style.opacity=0}}
   // objects: visuals + falling
@@ -1274,7 +1179,7 @@ function frame(now){
     shake=Math.max(0,shake-dt*3.2);const a=shake*shake*(.6+camR*.08);
     cam.position.copy(camBase).add(_sh.set((Math.random()-.5)*a,(Math.random()-.5)*a,(Math.random()-.5)*a));cam.lookAt(camLook);
   }else if(st==='title'||st==='lobby'){
-    const a=clock*.08,R=mapKey==='home'?62:90;cam.position.set(Math.sin(a)*R,mapKey==='home'?46:66,Math.cos(a)*R);camLook.set(0,0,0);cam.lookAt(camLook);
+    const a=clock*.08;cam.position.set(Math.sin(a)*90,66,Math.cos(a)*90);camLook.set(0,0,0);cam.lookAt(camLook);
   }else{
     tmpV.set(f.x,40,f.z+30);cam.position.lerp(tmpV,dt*.8);camBase.copy(cam.position);cam.lookAt(camLook.lerp(tmpV.set(f.x,0,f.z),dt));
   }
@@ -1299,7 +1204,7 @@ function frame(now){
   ren.render(scene,cam);
   requestAnimationFrame(frame);
 }
-rules=STAGE_RULES;genHome(homeData);
+rules=STAGE_RULES;srand(Math.random()*1e9|0);genCity(MAPK[Math.random()*MAPK.length|0]);
 requestAnimationFrame(frame);
 window.__game={get cd(){return cd},giveTo(i,t){holes[i].hold=t},holdOf(i){return holes[i].hold},lidVisible(i){const h=holes[i];return !!(h.lidM&&h.lidM.visible)},freeze(i,v){holes[i].frozen=v},setArea(i,a){holes[i].area=a;grow(holes[i])},area(i){return +holes[i].area.toFixed(2)},kill(i){fallOut(holes[i])},
   lidOn(i,s){holes[i].lid=s},setBar(i,s){holes[i].bar=s},skullsOf(i){return objs.filter(o=>o.t==='skull'&&!o.st&&o.own===holes[i]).length},
@@ -1307,5 +1212,5 @@ window.__game={get cd(){return cd},giveTo(i,t){holes[i].hold=t},holdOf(i){return
   nearCount(i,t){const h=holes[i];return objs.filter(o=>o.t===t&&!o.st&&Math.hypot(o.x-h.x,o.z-h.z)<h.r).length},get hold(){return me?me.hold:null},giveItem(t){if(me)me.hold=t},pressItem,fxOf(i){const h=holes[i];return h&&{dash:+(h.dash>0),mag:+(h.mag>0),big:+(h.big>0),bar:+h.bar.toFixed(2),lid:+h.lid.toFixed(2)}},
   boxes(){return objs.filter(o=>o.t==='box'&&!o.st).length},boxesNearMe(){return objs.filter(o=>o.t==='box'&&!o.st&&Math.hypot(o.x-me.x,o.z-me.z)<me.r+1).length},
   placeBox(){const id=spec.length;spec.push({t:'box',x:me.x,z:me.z,ry:0,v:0,gold:false});spawnObj(id,true);ev(['ia',id,'box',+me.x.toFixed(2),+me.z.toFixed(2)])},
-  startBattle(n){audio();net.role='solo';setupMatch({mode:'battle',rules:{...readRules(),cpu:n},seed:Math.random()*1e9|0,names:['あなた'],myIdx:0})},quit(){paused=false;toTitle('')},get homeInfo(){return {placed:homePlaced,done:homeDone,walkers:walkers.length,falling:falls.length}},get home(){return homeData},startCut,get trail(){return [trail.length,me&&+me.x.toFixed(1),me&&+me.z.toFixed(1),cutLast]},get grid(){let a=[0,0,0];for(const v of grid)a[v]++;return a},pressVac,get gauge(){return me&&me.gauge},fillAll(){for(const h of holes)h.gauge=1},get vacs(){return holes.map(h=>+(h.vac>0))},startSolo,startStage,get mis(){return mis.map(m=>[m.l,m.c,m.n])},get paused(){return paused},types(){const c={};for(const o of objs)if(!o.st)c[o.t]=(c[o.t]||0)+1;return c},get map(){return mapKey},get me(){return me&&[me.x,me.z,me.r,left]},list(){return objs.filter(o=>!o.st).map(o=>[o.t,o.x,o.z,o.size])},get st(){return st},get role(){return net.role},get objs(){return objs.length},set move(v){[ix,iz]=v},
+  startBattle(n){audio();net.role='solo';setupMatch({mode:'battle',rules:{...readRules(),cpu:n},seed:Math.random()*1e9|0,names:['あなた'],myIdx:0})},quit(){paused=false;toTitle('')},startCut,get trail(){return [trail.length,me&&+me.x.toFixed(1),me&&+me.z.toFixed(1),cutLast]},get grid(){let a=[0,0,0];for(const v of grid)a[v]++;return a},pressVac,get gauge(){return me&&me.gauge},fillAll(){for(const h of holes)h.gauge=1},get vacs(){return holes.map(h=>+(h.vac>0))},startSolo,startStage,get mis(){return mis.map(m=>[m.l,m.c,m.n])},get paused(){return paused},types(){const c={};for(const o of objs)if(!o.st)c[o.t]=(c[o.t]||0)+1;return c},get map(){return mapKey},get me(){return me&&[me.x,me.z,me.r,left]},list(){return objs.filter(o=>!o.st).map(o=>[o.t,o.x,o.z,o.size])},get st(){return st},get role(){return net.role},get objs(){return objs.length},set move(v){[ix,iz]=v},
   get holes(){return holes.map(h=>[h.name,h.alive,+h.r.toFixed(2),+h.x.toFixed(1),+h.z.toFixed(1)])},skip(s){left-=s;elapsed+=s},get code(){return net.code},get zone(){return [+lim.toFixed(1),+wl.toFixed(1)]},get cnt(){return cnt},get items(){return objs.filter(o=>o.item&&!o.st).map(o=>[o.t,+o.x.toFixed(1),+o.z.toFixed(1)])}};
