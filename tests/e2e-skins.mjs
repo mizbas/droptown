@@ -47,5 +47,19 @@ const playable=async p=>{await p.waitForTimeout(3000);for(let t=0;t<60&&await G(
   if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
   console.log('cpu skins',k);await p.context().close();
 }
+// a battle with nobody to beat gives no coins and no win
+{const p=await page({v:1,coins:0,own:[],eq:null,stat:{wins:9,lidWins:0,maxEat:0}});
+  await G(p,()=>__game.startBattle(0));await p.waitForTimeout(5500);
+  const s=await stored(p),r=await G(p,()=>document.getElementById('rCoin').textContent);
+  if(s.coins||s.stat.wins!==9||s.own.length)fail('solo battle with 0 CPUs paid out: '+JSON.stringify(s)+' '+r);
+  if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
+  console.log('no-opponent',JSON.stringify(s));await p.context().close();
+}
+// trophy rings glow (their colour pulses)
+{const p=await page({v:1,coins:0,own:['flame'],eq:'flame'});await G(p,()=>__game.startBattle(1));await p.waitForTimeout(500);
+  const a=await G(p,()=>__game.skinGlow(0));await p.waitForTimeout(370);const c=await G(p,()=>__game.skinGlow(0));
+  if(!(Math.abs(a-c)>.02))fail('trophy ring does not glow: '+a+' '+c);
+  console.log('glow',a,c);await p.context().close();
+}
 await b.close();
 if(!process.exitCode)console.log('ok');

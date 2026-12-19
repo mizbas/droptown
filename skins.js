@@ -67,3 +67,6 @@ export function equip(d,id){
   if(!d.own.includes(id))return {...d};
   return {...d,eq:d.eq===id?null:id};
 }
+
+/* a skin id from outside (save data, the network): only our own ids, never object built-ins like 'constructor' */
+export const skinId=v=>typeof v==='string'&&SKINS.some(s=>s.id===v)?v:null;

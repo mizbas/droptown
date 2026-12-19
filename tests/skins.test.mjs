@@ -1,6 +1,7 @@
 import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {SKINS,GACHA,TROPHY,SPIN_COST,emptySkins,loadSkins,coinsFor,spin,record,equip} from '../skins.js';
+import * as SK from '../skins.js';
 const rng=(s=3)=>()=>(s=(s*16807)%2147483647)/2147483647;
 
 test('10 gacha skins, 4 trophy skins, all with names',()=>{
@@ -48,4 +49,10 @@ test('equip only what you own; equipping the same one takes it off',()=>{
   assert.equal(equip(d,'lemon').eq,null);
   d=equip(d,'mint');assert.equal(d.eq,'mint');
   assert.equal(equip(d,'mint').eq,null);
+});
+
+test('skinId only lets real skin ids through, never object built-ins',()=>{
+  const {skinId}=SK;
+  for(const v of ['constructor','__proto__','toString','valueOf','hasOwnProperty','',null,undefined,5,{},'nope'])assert.equal(skinId(v),null,String(v));
+  assert.equal(skinId('mint'),'mint');assert.equal(skinId('flame'),'flame');
 });

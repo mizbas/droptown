@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {ITEMS,ICON_OF,NAME_OF,itemPool,rollItem,lidTarget} from './items.js';
-import {SKINS,GACHA,SPIN_COST,loadSkins,coinsFor,spin,record,equip} from './skins.js';
+import {SKINS,GACHA,SPIN_COST,loadSkins,coinsFor,spin,record,equip,skinId} from './skins.js';
 
 const $=id=>document.getElementById(id);
 const Q=new URLSearchParams(location.search);
@@ -317,11 +317,10 @@ const CPU_NAMES=['くろまる','ドーナツ','もぐら','おとしあな','�
 const MAGC=new THREE.Color('#7df9ff'),DASHC=new THREE.Color('#ffe14d'),VACC=new THREE.Color('#ffffff'),BIGC=new THREE.Color('#06d6a0'),WTC=new THREE.Color('#6c757d'),BARC=new THREE.Color('#9be7ff');
 let holes=[],me=null;
 /* ---------- 穴の着せかえ: a patterned ring round the hole ---------- */
-const SKIN_OF=Object.fromEntries(SKINS.map(s=>[s.id,s]));
-const skinId=v=>typeof v==='string'&&SKIN_OF[v]?v:null;
-const SKCV={},SKTX={},skinGeo=new THREE.RingGeometry(1,1.24,72).rotateX(-Math.PI/2);
+const SKIN_OF=Object.assign(Object.create(null),Object.fromEntries(SKINS.map(s=>[s.id,s])));
+const SKCV=new Map(),SKTX=new Map(),skinGeo=new THREE.RingGeometry(1,1.24,72).rotateX(-Math.PI/2);
 function skinCanvas(id){ // the pattern, drawn in the ring band of a square canvas (RingGeometry has planar UVs)
-  if(SKCV[id])return SKCV[id];
+  if(SKCV.has(id))return SKCV.get(id);
   const S=SKIN_OF[id],c=document.createElement('canvas');c.width=c.height=256;const g=c.getContext('2d'),C=128,ri=C/1.24-2,ro=C;
   const band=()=>{g.beginPath();g.arc(C,C,ro,0,Math.PI*2);g.moveTo(C+ri,C);g.arc(C,C,ri,0,Math.PI*2,true);g.closePath()};
   const seg=(n,f)=>{for(let k=0;k<n;k++){g.beginPath();g.moveTo(C,C);g.arc(C,C,ro,k/n*6.2832,(k+1)/n*6.2832);g.closePath();g.fillStyle=f(k);g.fill()}};
@@ -341,9 +340,9 @@ function skinCanvas(id){ // the pattern, drawn in the ring band of a square canv
   if(S.pat==='bolt')glyph(12,'⚡',b2,20);
   if(S.pat==='void')glyph(20,'•',b2,16);
   if(S.pat==='crown')glyph(10,'♛','#fff3b0',20);
-  g.restore();SKCV[id]=c;return c;
+  g.restore();SKCV.set(id,c);return c;
 }
-function skinTex(id){if(SKTX[id])return SKTX[id];const t=new THREE.CanvasTexture(skinCanvas(id));t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;return SKTX[id]=t}
+function skinTex(id){if(SKTX.has(id))return SKTX.get(id);const t=new THREE.CanvasTexture(skinCanvas(id));t.colorSpace=THREE.SRGBColorSpace;t.anisotropy=4;SKTX.set(id,t);return t}
 function wearSkin(h,id){ // both sides
   h.skin=skinId(id);if(!h.skin)return;
   const m=new THREE.Mesh(skinGeo,new THREE.MeshBasicMaterial({map:skinTex(h.skin),transparent:true}));m.position.y=.04;m.renderOrder=2;h.g.add(m);h.skinM=m;
@@ -365,7 +364,7 @@ function makeHole(color,name,kind){
     tx:0,tz:0,dx:0,dz:0,think:0,skill:.4+Math.random()*.55,kills:0,rank:0,inp:[0,0],mag:0,dash:0,vac:0,gauge:0,big:0,wt:0,rB:1.2,hold:null,bar:0,lid:0,lx:0,lz:1,shk:0,skin:null};
   holes.push(h);return h;
 }
-function clearHoles(){clearRocks();for(const h of holes){if(h.lidM)scene.remove(h.lidM);scene.remove(h.g);h.lab.remove();h.arw.remove();h.rim.material.dispose();h.wm.dispose()}holes=[];me=null}
+function clearHoles(){clearRocks();for(const h of holes){if(h.skinM)h.skinM.material.dispose();if(h.lidM)scene.remove(h.lidM);scene.remove(h.g);h.lab.remove();h.arw.remove();h.rim.material.dispose();h.wm.dispose()}holes=[];me=null}
 const BIGK=1.3,grow=h=>{h.rB=Math.sqrt(1.44+h.area*(mode==='stage'?.4:.22));h.rT=h.rB*(h.big>0?BIGK:1)};
 const aliveHoles=()=>holes.filter(h=>h.alive);
 
@@ -537,7 +536,7 @@ function showFinal(why){
     row=[['飲み込んだ数',cnt],['倒した穴',me.kills],['最大サイズ','Lv'+lvl]];
   }
   overCard(head,big,sub,nb,row,false);
-  if(mode!=='cut'){ // coins and trophies
+  if(mode!=='cut'&&(mode==='stage'||holes.length>1)){ // coins and trophies (a battle with nobody to beat pays nothing)
     const res={mode:mode==='stage'?'stage':'battle',rank:me.rank||1,stars:mode==='stage'?mis.filter(m=>m.c>=m.n).length:0,eaten:cnt,lidHit:lidHitMe};
     const c=coinsFor(res),rc=record({...skinData,coins:skinData.coins+c},{...res,stars:mode==='stage'?stars:[]});skinData=rc.data;saveSkins();
     $('rCoin').hidden=false;$('rCoin').textContent=`+${c} コイン（${skinData.coins}）`+rc.unlocked.map(id=>`　🏆 ${SKIN_OF[id].name} をゲット！`).join('');
@@ -1184,7 +1183,7 @@ function frame(now){
     if(h.dying>0){h.dying-=dt;const k=Math.max(0,h.dying/.5);h.g.scale.set(h.r*k,1,h.r*k);if(h.dying<=0)h.g.visible=false;continue}
     if(!h.alive)continue;
     h.r+=(h.rT-h.r)*Math.min(1,dt*5);
-    h.g.position.set(h.x,0,h.z);h.g.scale.set(h.r,1,h.r);lidLook(h);if(h.skinSpin)h.skinM.rotation.y+=dt*h.skinSpin;
+    h.g.position.set(h.x,0,h.z);h.g.scale.set(h.r,1,h.r);lidLook(h);if(h.skinSpin){h.skinM.rotation.y+=dt*h.skinSpin;h.skinM.material.color.setScalar(1.15+Math.sin(clock*5+h.i)*.35)}
     const fxOn=h.vac>0||h.mag>0||h.dash>0||h.big>0||h.wt>0;
     h.rim.material.color.copy(h.bar>0?BARC:h.vac>0?VACC:h.mag>0?MAGC:h.dash>0?DASHC:h.big>0?BIGC:h.wt>0?WTC:h.base);
     h.rim.material.opacity=fxOn?.75+Math.sin(clock*20)*.25:.75+Math.sin(clock*6+h.i)*.15;
@@ -1270,7 +1269,7 @@ function frame(now){
 }
 rules=STAGE_RULES;srand(Math.random()*1e9|0);genCity(MAPK[Math.random()*MAPK.length|0]);
 requestAnimationFrame(frame);
-window.__game={skinOf(i){return holes[i]?holes[i].skin:undefined},get rocks(){return rocks.length},get cd(){return cd},giveTo(i,t){holes[i].hold=t},holdOf(i){return holes[i].hold},lidVisible(i){const h=holes[i];return !!(h.lidM&&h.lidM.visible)},freeze(i,v){holes[i].frozen=v},setArea(i,a){holes[i].area=a;grow(holes[i])},area(i){return +holes[i].area.toFixed(2)},kill(i){fallOut(holes[i])},
+window.__game={skinGlow(i){const h=holes[i];return h&&h.skinM?+h.skinM.material.color.r.toFixed(3):null},skinOf(i){return holes[i]?holes[i].skin:undefined},get rocks(){return rocks.length},get cd(){return cd},giveTo(i,t){holes[i].hold=t},holdOf(i){return holes[i].hold},lidVisible(i){const h=holes[i];return !!(h.lidM&&h.lidM.visible)},freeze(i,v){holes[i].frozen=v},setArea(i,a){holes[i].area=a;grow(holes[i])},area(i){return +holes[i].area.toFixed(2)},kill(i){fallOut(holes[i])},
   lidOn(i,s){holes[i].lid=s},setBar(i,s){holes[i].bar=s},skullsOf(i){return objs.filter(o=>o.t==='skull'&&!o.st&&o.own===holes[i]).length},
   dropAt(i,t,n){const h=holes[i];for(let k=0;k<n;k++){const id=spec.length;spec.push({t,x:h.x+(k%2-.5)*.6,z:h.z+((k>>1)-.5)*.6,ry:0,v:0,gold:false});spawnObj(id,true)}},
   nearCount(i,t){const h=holes[i];return objs.filter(o=>o.t===t&&!o.st&&Math.hypot(o.x-h.x,o.z-h.z)<h.r).length},get hold(){return me?me.hold:null},giveItem(t){if(me)me.hold=t},pressItem,fxOf(i){const h=holes[i];return h&&{dash:+(h.dash>0),mag:+(h.mag>0),big:+(h.big>0),bar:+h.bar.toFixed(2),lid:+h.lid.toFixed(2)}},
