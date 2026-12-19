@@ -100,5 +100,22 @@ const battle=async(p,cpu=3)=>{await G(p,n=>__game.startBattle(n),cpu);await p.wa
   if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
   console.log('task5',JSON.stringify(r));await ctx.close();
 }
+// --- Final review fixes
+{const p=await phone();await battle(p,2);
+  await G(p,()=>{__game.freeze(1,true);__game.freeze(2,true);__game.setArea(0,30);__game.setBar(0,8)});await p.waitForTimeout(600);
+  await G(p,()=>__game.dropAt(0,'skull',1));
+  let msg='';for(let t=0;t<20;t++){await p.waitForTimeout(50);const m=await G(p,()=>document.getElementById('toast').textContent);if(m)msg=m}
+  if(msg!=='バリアではじいた！')fail('shield-blocked skull shows: '+msg);
+  if(await G(p,()=>__game.area(0))<29)fail('shield did not save me from the skull');
+  // a rock in the air when the match ends is cleared away
+  await G(p,()=>{__game.setArea(1,60);__game.giveItem('lid');__game.lidOn(2,3);__game.pressItem();__game.skip(999)});await p.waitForTimeout(800);
+  const left=await G(p,()=>({rocks:__game.rocks,lids:[0,1,2].map(i=>__game.lidVisible(i)),st:__game.st}));
+  if(left.rocks||left.lids.some(Boolean))fail('rocks left after the match: '+JSON.stringify(left));
+  // the setup screen: no dead おもり switch, the skull switch says ドクロまき
+  const lab=await G(p,()=>({w:!!document.getElementById('gWeight')&&!document.getElementById('gWeight').closest('label').hidden,s:document.getElementById('gSkull').closest('label').textContent}));
+  if(lab.w)fail('おもり switch still shown');if(lab.s!=='ドクロまき')fail('skull switch label: '+lab.s);
+  if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
+  console.log('final',msg,JSON.stringify(left),JSON.stringify(lab));await p.context().close();
+}
 await b.close();
 if(!process.exitCode)console.log('ok');

@@ -470,6 +470,7 @@ addEventListener('visibilitychange',()=>{if(document.hidden&&net.role==='solo')p
 /* end of match (sim side decides; clients are told) */
 function finishRanks(){const A=aliveHoles().sort((a,b)=>b.r-a.r);A.forEach((h,i)=>h.rank=i+1)}
 function endMatch(why){
+  clearRocks();for(const h of holes)h.lid=0;
   if(!matchOn)return;
   matchOn=false;finishRanks();
   if(net.role==='host'){netFlush();net.send({t:'end',why,ranks:holes.map(h=>h.rank)})}
@@ -545,7 +546,7 @@ function itemFx(h,t){ // sim side
   if(t==='box'){if(!h.hold){h.hold=rollItem(placeOf(h),aliveHoles().length,itemPool(rules),Math.random);ev(['fx',h.i,'got_'+h.hold]);fxShow(h,'got_'+h.hold)}return}
   if(t==='magnet')h.mag=6;else if(t==='dash')h.dash=4;
   else if(t==='big'){h.big=7;grow(h)}else if(t==='weight')h.wt=5;
-  else if(t==='skull'&&h.bar>0){h.bar=0;ev(['fx',h.i,'block']);fxShow(h,'block')}
+  else if(t==='skull'&&h.bar>0){h.bar=0;ev(['fx',h.i,'block']);fxShow(h,'block');return}
   else if(t==='skull'){h.area=Math.max(0,h.area*.55-2);grow(h)}
   else if(t==='clock'&&mode==='stage')left+=5;
   ev(['fx',h.i,t]);fxShow(h,t);
@@ -915,7 +916,7 @@ function clientData(d){
   else if(d.t==='s'&&matchOn)applySnap(d);
   else if(d.t==='end'&&matchOn){
     matchOn=false;if(Array.isArray(d.ranks))holes.forEach((h,i)=>h.rank=d.ranks[i]|0);
-    spect=false;showFinal(d.why);
+    clearRocks();for(const h of holes)h.lid=0;spect=false;showFinal(d.why);
   }
 }
 function applySnap(d){
@@ -1206,7 +1207,7 @@ function frame(now){
 }
 rules=STAGE_RULES;srand(Math.random()*1e9|0);genCity(MAPK[Math.random()*MAPK.length|0]);
 requestAnimationFrame(frame);
-window.__game={get cd(){return cd},giveTo(i,t){holes[i].hold=t},holdOf(i){return holes[i].hold},lidVisible(i){const h=holes[i];return !!(h.lidM&&h.lidM.visible)},freeze(i,v){holes[i].frozen=v},setArea(i,a){holes[i].area=a;grow(holes[i])},area(i){return +holes[i].area.toFixed(2)},kill(i){fallOut(holes[i])},
+window.__game={get rocks(){return rocks.length},get cd(){return cd},giveTo(i,t){holes[i].hold=t},holdOf(i){return holes[i].hold},lidVisible(i){const h=holes[i];return !!(h.lidM&&h.lidM.visible)},freeze(i,v){holes[i].frozen=v},setArea(i,a){holes[i].area=a;grow(holes[i])},area(i){return +holes[i].area.toFixed(2)},kill(i){fallOut(holes[i])},
   lidOn(i,s){holes[i].lid=s},setBar(i,s){holes[i].bar=s},skullsOf(i){return objs.filter(o=>o.t==='skull'&&!o.st&&o.own===holes[i]).length},
   dropAt(i,t,n){const h=holes[i];for(let k=0;k<n;k++){const id=spec.length;spec.push({t,x:h.x+(k%2-.5)*.6,z:h.z+((k>>1)-.5)*.6,ry:0,v:0,gold:false});spawnObj(id,true)}},
   nearCount(i,t){const h=holes[i];return objs.filter(o=>o.t===t&&!o.st&&Math.hypot(o.x-h.x,o.z-h.z)<h.r).length},get hold(){return me?me.hold:null},giveItem(t){if(me)me.hold=t},pressItem,fxOf(i){const h=holes[i];return h&&{dash:+(h.dash>0),mag:+(h.mag>0),big:+(h.big>0),bar:+h.bar.toFixed(2),lid:+h.lid.toFixed(2)}},
