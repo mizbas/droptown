@@ -7,10 +7,11 @@ const b=await chromium.launch({args:['--use-gl=swiftshader','--enable-unsafe-swi
 const phone=async()=>{const ctx=await b.newContext({viewport:{width:390,height:844},hasTouch:true,isMobile:true}),p=await ctx.newPage();p.errs=[];
   p.on('pageerror',e=>p.errs.push(e.message));await p.goto(URL+'?t='+Date.now());await p.waitForTimeout(1200);p.cdp=await ctx.newCDPSession(p);return p};
 const G=(p,f,a)=>p.evaluate(f,a);
-const tapItm=async p=>{const [x,y]=await G(p,()=>{const r=document.getElementById('itm').getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]});
+const tapItm=async p=>{for(let t=0;t<30&&await G(p,()=>document.getElementById('itm').hidden);t++)await p.waitForTimeout(50);
+  const [x,y]=await G(p,()=>{const r=document.getElementById('itm').getBoundingClientRect();return[r.x+r.width/2,r.y+r.height/2]});
   await p.cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x,y,id:9}]});await p.waitForTimeout(60);
   await p.cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});await p.waitForTimeout(150)};
-const battle=async(p,cpu=3)=>{await G(p,n=>__game.startBattle(n),cpu);await p.waitForTimeout(3800)};
+const battle=async(p,cpu=3)=>{await G(p,n=>__game.startBattle(n),cpu);await p.waitForTimeout(3000);for(let t=0;t<60&&await G(p,()=>__game.cd>0);t++)await p.waitForTimeout(100);await p.waitForTimeout(200)};
 
 // --- Task 2: boxes, holding, the button
 {const p=await phone();
@@ -48,19 +49,19 @@ const battle=async(p,cpu=3)=>{await G(p,n=>__game.startBattle(n),cpu);await p.wa
 }
 // --- Task 3: フタ岩 and ドクロまき
 {const p=await phone();await battle(p,2);
-  await G(p,()=>{__game.freeze(1,true);__game.freeze(2,true);__game.setArea(1,60);__game.setArea(2,30);__game.setArea(0,5)});
+  await G(p,()=>{__game.freeze(1,true);__game.freeze(2,true);__game.setArea(1,60);__game.setArea(2,30);__game.setArea(0,5)});await p.waitForTimeout(800);  // let the holes grow to size
   await G(p,()=>__game.giveItem('lid'));await tapItm(p);
-  let lid=0;for(let t=0;t<15&&!lid;t++){await p.waitForTimeout(100);lid=(await G(p,()=>__game.fxOf(1))).lid}
+  let lid=0;for(let t=0;t<40&&!lid;t++){await p.waitForTimeout(100);lid=(await G(p,()=>__game.fxOf(1))).lid}
   if(!(lid>0))fail('lid did not land on the biggest rival');
   if((await G(p,()=>__game.fxOf(2))).lid>0)fail('lid landed on the wrong hole');
   // a lidded hole swallows nothing
   await G(p,()=>__game.dropAt(1,'person',4));await p.waitForTimeout(800);
   if(await G(p,()=>__game.nearCount(1,'person'))<4)fail('lidded hole swallowed things');
   // shield blocks it
-  await G(p,()=>{__game.lidOn(1,0);__game.setBar(1,8);__game.giveItem('lid')});await tapItm(p);await p.waitForTimeout(1400);
+  await G(p,()=>{__game.lidOn(1,0);__game.setBar(1,8);__game.giveItem('lid')});await tapItm(p);await p.waitForTimeout(3000);
   const sb=await G(p,()=>__game.fxOf(1));if(sb.lid>0||sb.bar>0)fail('shield did not block the lid: '+JSON.stringify(sb));
   // target gone while the rock flies
-  await G(p,()=>{__game.setBar(1,0);__game.giveItem('lid')});await tapItm(p);await G(p,()=>__game.kill(1));await p.waitForTimeout(1400);
+  await G(p,()=>{__game.setBar(1,0);__game.giveItem('lid')});await tapItm(p);await G(p,()=>__game.kill(1));await p.waitForTimeout(3000);
   const gone=await G(p,()=>[0,1,2].map(i=>__game.fxOf(i).lid));if(gone.some(v=>v>0))fail('lid landed after its target died: '+gone);
   // shaking takes the lid off sooner
   await G(p,()=>__game.lidOn(0,3));
@@ -76,6 +77,15 @@ const battle=async(p,cpu=3)=>{await G(p,n=>__game.startBattle(n),cpu);await p.wa
   const a1=await G(p,()=>__game.area(0));if(a1<a0*.9)fail(`my own skulls shrank me ${a0} -> ${a1}`);
   if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
   console.log('task3 lid',lid,'shake',sh,'skulls',n,'area',a0,a1);
+  await p.context().close();
+}
+// --- Task 4: CPUs pick up boxes and use their items
+{const p=await phone();await battle(p,3);
+  await G(p,()=>{__game.giveTo(1,'shield');__game.giveTo(2,'dash');__game.giveTo(3,'skulls')});
+  let left=null;for(let t=0;t<60;t++){await p.waitForTimeout(100);left=await G(p,()=>[1,2,3].map(i=>__game.holdOf(i)));if(left.every(v=>!v))break}
+  if(left.some(Boolean))fail('CPUs kept their items: '+JSON.stringify(left));
+  if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
+  console.log('task4 cpu used',JSON.stringify(left));
   await p.context().close();
 }
 await b.close();

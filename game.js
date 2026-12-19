@@ -694,7 +694,14 @@ function useSkulls(h){ // sim side: three skulls behind me, harmless to me for 2
   ev(['fx',h.i,'skulls']);fxShow(h,'skulls');
 }
 function pressItem(){if(st!=='play'||paused||!me||!me.alive||cd>0||!me.hold)return;
-  if(net.role==='client'){try{net.host.send({t:'use'})}catch(e){};return}useItem(me)}
+  if(net.role==='client'){try{net.host.send({t:'use'})}catch(e){};me.hold=null;return}useItem(me)}
+
+function cpuItem(h){ // sim side: simple rules for when a CPU uses what it holds
+  const t=h.hold;
+  if(t==='lid'){if(lidTarget(holes,h)>=0)useItem(h);return}
+  if(t==='skulls'){const chased=holes.some(o=>o!==h&&o.alive&&o.r>h.r&&Math.hypot(o.x-h.x,o.z-h.z)<o.r+12);h.hw=(h.hw||0)+1;if(chased||h.hw>=4){h.hw=0;useItem(h)}return}
+  useItem(h);
+}
 
 /* vacuum: a gauge filled by eating; when full, a burst pulls everything small nearby */
 function useVac(h){if(!h||!h.alive||h.gauge<1||h.vac>0)return;h.gauge=0;h.vac=3;ev(['fx',h.i,'vac']);fxShow(h,'vac')}
@@ -773,6 +780,7 @@ function killFx(a,b){ // both sides
 /* ---------- AI ---------- */
 function setDir(h,x,z){const l=Math.hypot(x,z);if(l>.001){h.tx=x/l;h.tz=z/l}}
 function think(h){
+  if(h.hold)cpuItem(h);
   let fx=0,fz=0,th=0,best=null,bs=0;
   const safe=Math.min(wl,lim)-2;
   if(Math.abs(h.x)>safe||Math.abs(h.z)>safe){setDir(h,-h.x,-h.z);return}
@@ -945,6 +953,7 @@ function hostData(c,d){
     const cl=v=>Math.max(-1,Math.min(1,+v||0));let x=cl(d.x),z=cl(d.z);const l=Math.hypot(x,z);if(l>1){x/=l;z/=l}
     holes[p.idx].inp=[x,z];
   }else if(d.t==='vac'){const p=net.lobby.find(p=>p.conn===c);if(p&&p.idx>=0)useVac(holes[p.idx])}
+  else if(d.t==='use'){const p=net.lobby.find(p=>p.conn===c);if(p&&p.idx>=0)useItem(holes[p.idx])}
 }
 function hostLeave(c){
   const p=net.lobby.find(p=>p.conn===c);if(!p)return;
@@ -1019,7 +1028,8 @@ function applySnap(d){
   }
   const H=Array.isArray(d.h)?d.h:[];
   holes.forEach((h,i)=>{const b=i*5;if(b+4>=H.length)return;
-    const x=+H[b],z=+H[b+1],F=H[b+4]|0;h.rT=+H[b+2]||h.rT;h.mag=F&1?1:0;h.dash=F&2?1:0;h.vac=F&4?1:0;h.big=F&8?1:0;h.wt=F&16?1:0;
+    const x=+H[b],z=+H[b+1],F=H[b+4]|0;h.rT=+H[b+2]||h.rT;h.mag=F&1?1:0;h.dash=F&2?1:0;h.vac=F&4?1:0;h.big=F&8?1:0;h.wt=F&16?1:0;h.bar=F&32?1:0;h.lid=F&64?1:0;
+    if(Array.isArray(d.hd))h.hold=ITEMS[(d.hd[i]|0)-1]||null;
     if(Array.isArray(d.gv)&&typeof d.gv[i]==='number')h.gauge=Math.max(0,Math.min(1,d.gv[i]));
     if(h===me){if(me.alive){const dx=x-me.x,dz=z-me.z;if(Math.hypot(dx,dz)>5){me.x=x;me.z=z}else{me.x+=dx*.3;me.z+=dz*.3}}}
     else{h.nx=x;h.nz=z}
@@ -1031,8 +1041,8 @@ function applySnap(d){
 }
 function netFlush(){
   const r2=v=>Math.round(v*100)/100;
-  const h=[];for(const o of holes)h.push(r2(o.x),r2(o.z),r2(o.rT),o.alive?1:0,(o.mag>0?1:0)|(o.dash>0?2:0)|(o.vac>0?4:0)|(o.big>0?8:0)|(o.wt>0?16:0));
-  net.send({t:'s',tm:Math.round(left*10)/10,lim:r2(lim),wl:r2(wl),h,gv:holes.map(o=>r2(o.gauge)),ev:net.out});net.out=[];
+  const h=[];for(const o of holes)h.push(r2(o.x),r2(o.z),r2(o.rT),o.alive?1:0,(o.mag>0?1:0)|(o.dash>0?2:0)|(o.vac>0?4:0)|(o.big>0?8:0)|(o.wt>0?16:0)|(o.bar>0?32:0)|(o.lid>0?64:0));
+  net.send({t:'s',tm:Math.round(left*10)/10,lim:r2(lim),wl:r2(wl),h,gv:holes.map(o=>r2(o.gauge)),hd:holes.map(o=>o.hold?ITEMS.indexOf(o.hold)+1:0),ev:net.out});net.out=[];
 }
 function netTick(dt){
   if(net.role==='host'&&matchOn){net.acc+=dt;if(net.acc>=1/15){net.acc=0;netFlush()}}
@@ -1291,7 +1301,7 @@ function frame(now){
 }
 rules=STAGE_RULES;genHome(homeData);
 requestAnimationFrame(frame);
-window.__game={freeze(i,v){holes[i].frozen=v},setArea(i,a){holes[i].area=a;grow(holes[i])},area(i){return +holes[i].area.toFixed(2)},kill(i){fallOut(holes[i])},
+window.__game={get cd(){return cd},giveTo(i,t){holes[i].hold=t},holdOf(i){return holes[i].hold},lidVisible(i){const h=holes[i];return !!(h.lidM&&h.lidM.visible)},freeze(i,v){holes[i].frozen=v},setArea(i,a){holes[i].area=a;grow(holes[i])},area(i){return +holes[i].area.toFixed(2)},kill(i){fallOut(holes[i])},
   lidOn(i,s){holes[i].lid=s},setBar(i,s){holes[i].bar=s},skullsOf(i){return objs.filter(o=>o.t==='skull'&&!o.st&&o.own===holes[i]).length},
   dropAt(i,t,n){const h=holes[i];for(let k=0;k<n;k++){const id=spec.length;spec.push({t,x:h.x+(k%2-.5)*.6,z:h.z+((k>>1)-.5)*.6,ry:0,v:0,gold:false});spawnObj(id,true)}},
   nearCount(i,t){const h=holes[i];return objs.filter(o=>o.t===t&&!o.st&&Math.hypot(o.x-h.x,o.z-h.z)<h.r).length},get hold(){return me?me.hold:null},giveItem(t){if(me)me.hold=t},pressItem,fxOf(i){const h=holes[i];return h&&{dash:+(h.dash>0),mag:+(h.mag>0),big:+(h.big>0),bar:+h.bar.toFixed(2),lid:+h.lid.toFixed(2)}},
