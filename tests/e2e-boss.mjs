@@ -46,6 +46,17 @@ const toastSeen=async(p,re,ms)=>{for(let t=0;t<ms;t+=50){const m=await G(p,()=>d
   if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
   await p.context().close();
 }
+// it spawns near the middle, and its size ignores a hole's temporary ビッグ boost (or nobody can eat it once ビッグ ends)
+for(let n=0;n<3;n++){const p=await page();await G(p,()=>__game.startBattle(2));await playable(p);
+  await G(p,()=>{__game.freeze(1,true);__game.freeze(2,true);__game.setArea(0,200);__game.tp(0,-40,-40);__game.giveItem('big');__game.pressItem()});await p.waitForTimeout(800);
+  const r=await G(p,()=>__game.holes[0][2]),big=await G(p,()=>__game.fxOf(0).big);if(!big)fail('ビッグ did not start');
+  await G(p,()=>__game.skip(61));await p.waitForTimeout(400);
+  const bo=await G(p,()=>__game.boss()),L=await G(p,()=>__game.zone[0]);
+  if(!bo)fail('no boss (3)');else{
+    if(Math.abs(bo.x)>L*.4||Math.abs(bo.z)>L*.4)fail(`boss far from the middle: ${bo.x},${bo.z} on ±${L}`);
+    if(bo.size>r*.7)fail(`boss sized from the ビッグ radius: ${bo.size} vs r ${r}`)}
+  await p.context().close();
+}
 // stages never get one
 {const p=await page();await G(p,()=>__game.startStage(0));await p.waitForTimeout(800);await G(p,()=>__game.skip(61));await p.waitForTimeout(600);
   if(await G(p,()=>__game.boss()))fail('boss in stage mode');await p.context().close();

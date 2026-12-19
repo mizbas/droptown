@@ -871,10 +871,11 @@ function bossStep(){ // sim side, battle only
     return}
   if(elapsed<bossNext)return;
   const A=aliveHoles();if(A.length<2)return;
-  const size=+Math.max(2.5,Math.max(...A.map(h=>h.r))*.8).toFixed(2),L=Math.max(0,(Math.min(lim,wl)-size-1.5)*.65); // near the middle, inside the floor that is about to stay
-  let x=0,z=0;
-  for(let n=0;n<40;n++){const tx=(Math.random()*2-1)*L,tz=(Math.random()*2-1)*L;
-    if(A.every(h=>Math.hypot(h.x-tx,h.z-tz)>h.r+size+2)){x=tx;z=tz;break}}
+  // sized from the real radius (not a ビッグ boost that is about to wear off), near the middle of the floor that will stay
+  const size=+Math.min(40,Math.max(2.5,Math.max(...A.map(h=>h.rB))*.8)).toFixed(2),L=Math.max(0,Math.min(lim,wl)*.35);
+  let x=0,z=0,bd=-1;
+  for(let n=0;n<40;n++){const tx=(Math.random()*2-1)*L,tz=(Math.random()*2-1)*L,d=Math.min(...A.map(h=>Math.hypot(h.x-tx,h.z-tz)-h.r));
+    if(d>bd){bd=d;x=tx;z=tz}if(d>size+2)break}
   x=+x.toFixed(2);z=+z.toFixed(2);
   const t=Math.random()<.5?'ufo':'robot',ry=+(Math.random()*6.28).toFixed(2),id=spec.length;
   spec.push({t,x,z,ry,v:0,gold:false,sz:size});spawnObj(id,true);
