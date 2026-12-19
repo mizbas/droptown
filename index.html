@@ -52,6 +52,7 @@ canvas{display:block;width:100vw;height:100vh;height:100dvh}
 .sk.on{border-color:#ff7b25;background:#fff4e8}
 .sk.new{animation:vp .5s ease-in-out 4 alternate}
 .sk.tro b{color:#b45309}
+.sk small.rk{color:#f59e0b;opacity:1;font-size:11px;letter-spacing:-1px}
 .sk small{font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800;font-size:10px;opacity:.75;line-height:1.2}
 .stg small{display:block;font-family:"M PLUS Rounded 1c",sans-serif;font-weight:800;font-size:13px;opacity:.7;margin-top:2px}
 #fx{position:fixed;left:50%;bottom:22px;transform:translateX(-50%);font-size:16px;pointer-events:none}
@@ -145,7 +146,7 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
           </div>
     <p class="sub" id="bestT" style="margin:14px 0 0"></p>
   </div>
-  <div class="ver">v1.12.0</div>
+  <div class="ver">v1.13.0</div>
 </div>
 
 <div id="setup" class="ov" hidden>
@@ -196,6 +197,7 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
     <p class="sub" style="margin:-4px 0 6px">試合でコインがたまるよ。持っているのをタップでつける</p>
     <p class="sub" id="skCoin" style="font-weight:800;color:#d97706;margin:0 0 6px"></p>
     <button id="skSpin" class="blue"></button>
+    <p class="sub" id="skRate" style="font-size:11px;margin:6px 0 0;white-space:pre-line"></p>
     <div id="skList" class="skl"></div>
     <button id="bBack5" class="ghost">もどる</button>
   </div>
@@ -229,6 +231,7 @@ select,input[type=text]{font:inherit;font-size:16px;font-weight:800;border:2px s
   <label class="rl">制限時間<select id="rTime"><option value="120">2分</option><option value="180">3分</option><option value="240">4分</option><option value="300">5分</option></select></label>
   <label class="rl">物の復活<select id="rResp"><option value="0">なし</option><option value="10">10秒後</option><option value="20">20秒後</option><option value="40">40秒後</option></select></label>
   <label class="rl">床がくずれる<input type="checkbox" class="sw" id="rShrink"></label>
+  <label class="rl" id="rlSkinFx" hidden>スキン効果<input type="checkbox" class="sw" id="gSkinFx"></label>
   <div class="rl">ギミック</div>
   <div class="chips">
     <label><input type="checkbox" id="gMagnet">磁石</label>

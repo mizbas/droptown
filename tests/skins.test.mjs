@@ -26,18 +26,58 @@ test('coins: stage by stars, battle by rank, a bonus for eating',()=>{
   assert.equal(coinsFor({mode:'battle',rank:1,eaten:45}),32);
   assert.equal(coinsFor({mode:'battle',rank:1,eaten:9999}),50);
 });
-test('spin costs 100, never repeats, stops when all are owned',()=>{
-  let d={...emptySkins(),coins:99};assert.equal(spin(d,rng()),null);
-  d={...emptySkins(),coins:100*12};const r=rng(),got=[];
-  for(let k=0;k<10;k++){const s=spin(d,r);assert.ok(s);d=s.data;got.push(s.got)}
-  assert.equal(new Set(got).size,10);assert.equal(d.coins,200);
-  assert.equal(spin(d,r),null);
-  const before=JSON.stringify({...emptySkins(),coins:300});spin(JSON.parse(before),r);  // does not mutate
+test('rarity: five ★1, three ★2, two ★3; rates 60/30/10',()=>{
+  const {RARITY,RATES}=SK;const n=k=>GACHA.filter(s=>RARITY[s.id]===k).length;
+  assert.equal(n(1),5);assert.equal(n(2),3);assert.equal(n(3),2);
+  assert.deepEqual(RATES,{1:.6,2:.3,3:.1});
+  assert.equal(RARITY.berry,1);assert.equal(RARITY.zebra,2);assert.equal(RARITY.gold,3);
 });
-test('record unlocks trophies once',()=>{
+test('spin: the roll picks the rarity, a new skin starts at Lv1',()=>{
+  const {RARITY}=SK;
+  for(const [v,k] of [[0,1],[.59,1],[.6,2],[.89,2],[.9,3],[.999,3]]){
+    const r=SK.spin({...emptySkins(),coins:100},()=>v);assert.ok(r);assert.equal(RARITY[r.got],k,'roll '+v);
+    assert.equal(r.kind,'new');assert.equal(r.lv,1);assert.equal(r.data.lv[r.got],1);assert.ok(r.data.own.includes(r.got));assert.equal(r.data.coins,0)}
+  assert.equal(SK.spin({...emptySkins(),coins:99},()=>0),null);
+});
+test('spin: a duplicate levels the skin up to Lv5, then gives 30 coins back',()=>{
+  let d={...emptySkins(),coins:100*10};const r=()=>0; // always the first ★1 skin
+  const first=SK.spin(d,r);d=first.data;const id=first.got;
+  for(let lv=2;lv<=5;lv++){const s=SK.spin(d,r);assert.equal(s.got,id);assert.equal(s.kind,'up');assert.equal(s.lv,lv);d=s.data;assert.equal(d.lv[id],lv)}
+  const m=SK.spin(d,r);assert.equal(m.kind,'max');assert.equal(m.lv,5);assert.equal(m.data.lv[id],5);assert.equal(m.data.coins,d.coins-100+30);
+  assert.equal(m.data.own.filter(x=>x===id).length,1);
+  const before=JSON.stringify(d);SK.spin(d,r);assert.equal(JSON.stringify(d),before); // does not mutate
+});
+test('spin: rates hold over many rolls',()=>{
+  const {RARITY}=SK;const c={1:0,2:0,3:0},r=rng(7);
+  for(let k=0;k<20000;k++){const s=SK.spin({...emptySkins(),coins:100},r);c[RARITY[s.got]]++}
+  assert.ok(Math.abs(c[1]/20000-.6)<.02&&Math.abs(c[2]/20000-.3)<.02&&Math.abs(c[3]/20000-.1)<.015,JSON.stringify(c));
+});
+test('effects: one per skin, grows with level by rarity, trophies at full strength',()=>{
+  const {effectOf,EFFECT}=SK;
+  for(const s of SKINS)assert.ok(EFFECT[s.id]&&EFFECT[s.id].key&&EFFECT[s.id].text,s.id);
+  const d={...emptySkins(),own:['berry','zebra','gold','flame'],lv:{berry:1,zebra:5,gold:5,flame:5}};
+  assert.deepEqual(effectOf(d,'berry'),{key:'speed',v:.02});
+  assert.deepEqual(effectOf({...d,lv:{...d.lv,berry:5}},'berry'),{key:'speed',v:.1});
+  assert.equal(effectOf(d,'zebra').v,.125);assert.equal(effectOf(d,'gold').v,.15);assert.equal(effectOf(d,'flame').v,.15);
+  assert.equal(effectOf(d,'mint'),null);assert.equal(effectOf(d,null),null);assert.equal(effectOf(d,'constructor'),null);
+  assert.deepEqual(SK.effectFor('berry',9),{key:'speed',v:.1});assert.deepEqual(SK.effectFor('berry','x'),{key:'speed',v:.02});assert.equal(SK.effectFor('__proto__',3),null);
+});
+test('saves: old saves get Lv1 (trophies Lv5), junk levels are cleaned',()=>{
+  let d=loadSkins('{"v":1,"coins":5,"own":["mint","flame"],"eq":"mint"}');
+  assert.deepEqual(d.lv,{mint:1,flame:5});
+  d=loadSkins('{"own":["mint","berry","gold"],"lv":{"mint":3,"berry":99,"gold":"x","lemon":4,"__proto__":5}}');
+  assert.deepEqual(d.lv,{mint:3,berry:5,gold:1});assert.equal(Object.getPrototypeOf(d.lv),Object.prototype);
+  assert.deepEqual(emptySkins().lv,{});
+});
+test('the coin skin pays more coins',()=>{
+  assert.equal(coinsFor({mode:'battle',rank:1,eaten:0},{key:'coin',v:.1}),33);
+  assert.equal(coinsFor({mode:'battle',rank:1,eaten:0},{key:'speed',v:.1}),30);
+  assert.equal(coinsFor({mode:'battle',rank:1,eaten:0},null),30);
+});
+test('record unlocks trophies once, at Lv5',()=>{
   let d=emptySkins();
   for(let k=0;k<9;k++)d=record(d,{mode:'battle',rank:1,eaten:10,lidHit:false,stars:[]}).data;
-  let r=record(d,{mode:'battle',rank:1,eaten:10,lidHit:false,stars:[]});assert.deepEqual(r.unlocked,['flame']);d=r.data;
+  let r=record(d,{mode:'battle',rank:1,eaten:10,lidHit:false,stars:[]});assert.deepEqual(r.unlocked,['flame']);d=r.data;assert.equal(d.lv.flame,5);
   r=record(d,{mode:'battle',rank:1,eaten:10,lidHit:false,stars:[]});assert.deepEqual(r.unlocked,[]);
   r=record(d,{mode:'battle',rank:2,eaten:10,lidHit:true,stars:[]});assert.deepEqual(r.unlocked,[]);
   r=record(d,{mode:'battle',rank:1,eaten:300,lidHit:true,stars:[]});assert.deepEqual(r.unlocked.sort(),['bolt','void']);d=r.data;

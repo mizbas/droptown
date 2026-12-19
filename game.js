@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import {mergeGeometries} from './vendor/BufferGeometryUtils.js';
 import {ITEMS,ICON_OF,NAME_OF,itemPool,rollItem,lidTarget} from './items.js';
-import {SKINS,GACHA,SPIN_COST,loadSkins,coinsFor,spin,record,equip,skinId} from './skins.js';
+import {SKINS,GACHA,SPIN_COST,RARITY,RATES,EFFECT,loadSkins,coinsFor,spin,record,equip,skinId,effectOf,effectFor} from './skins.js';
 
 const $=id=>document.getElementById(id);
 const Q=new URLSearchParams(location.search);
@@ -415,12 +415,12 @@ function gulp(o){
 
 /* ---------- rules ---------- */
 const STAGE_RULES={cpuLv:1,cpu:0,time:75,resp:0,shrink:false,magnet:true,dash:true,gold:true,skull:true,clock:true,big:true,weight:true};
-const DEF_RULES={map:'random',cpuLv:1,cpu:7,time:240,resp:20,shrink:true,magnet:true,dash:true,gold:true,skull:true,big:true,weight:true,clock:false};
+const DEF_RULES={map:'random',cpuLv:1,cpu:7,time:240,resp:20,shrink:true,magnet:true,dash:true,gold:true,skull:true,big:true,weight:true,skinFx:false,clock:false};
 let uiRules={...DEF_RULES};try{Object.assign(uiRules,JSON.parse(localStorage.getItem('droptown-rules')||'{}'))}catch(e){}
-const RIDS={rShrink:'shrink',gMagnet:'magnet',gDash:'dash',gGold:'gold',gSkull:'skull',gBig:'big',gWeight:'weight'};
+const RIDS={rShrink:'shrink',gMagnet:'magnet',gDash:'dash',gGold:'gold',gSkull:'skull',gBig:'big',gWeight:'weight',gSkinFx:'skinFx'};
 function paintRules(r){$('rMap').value=r.map||'random';$('cpuN').textContent=r.cpu;$('rCpuLv').value=r.cpuLv;$('rTime').value=r.time;$('rResp').value=r.resp;for(const k in RIDS)$(k).checked=!!r[RIDS[k]]}
 function readRules(){const r={map:$('rMap').value,cpuLv:Math.max(0,Math.min(2,+$('rCpuLv').value|0)),cpu:Math.max(0,Math.min(15,+$('cpuN').textContent|0)),time:+$('rTime').value||240,resp:+$('rResp').value||0,clock:false};for(const k in RIDS)r[RIDS[k]]=$(k).checked;return r}
-function sanitizeRules(r){const o={...DEF_RULES};if(r&&typeof r==='object'){o.cpu=Math.max(0,Math.min(15,r.cpu|0));o.cpuLv=[0,1,2].includes(r.cpuLv|0)?r.cpuLv|0:1;o.time=[120,180,240,300].includes(+r.time)?+r.time:240;o.resp=[0,10,20,40].includes(+r.resp)?+r.resp:20;for(const k of['shrink','magnet','dash','gold','skull','big','weight'])o[k]=r[k]===undefined?DEF_RULES[k]:!!r[k];o.map=r.map==='random'||THEMES[r.map]?r.map:'random';o.clock=false}return o}
+function sanitizeRules(r){const o={...DEF_RULES};if(r&&typeof r==='object'){o.cpu=Math.max(0,Math.min(15,r.cpu|0));o.cpuLv=[0,1,2].includes(r.cpuLv|0)?r.cpuLv|0:1;o.time=[120,180,240,300].includes(+r.time)?+r.time:240;o.resp=[0,10,20,40].includes(+r.resp)?+r.resp:20;for(const k of['shrink','magnet','dash','gold','skull','big','weight','skinFx'])o[k]=r[k]===undefined?DEF_RULES[k]:!!r[k];o.map=r.map==='random'||THEMES[r.map]?r.map:'random';o.clock=false}return o}
 function rulesChanged(){uiRules=readRules();try{localStorage.setItem('droptown-rules',JSON.stringify(uiRules))}catch(e){};if(net.role==='host')broadcastLobby()}
 $('cpuM').onclick=()=>{$('cpuN').textContent=Math.max(0,(+$('cpuN').textContent)-1);rulesChanged()};
 $('cpuP').onclick=()=>{$('cpuN').textContent=Math.min(15,(+$('cpuN').textContent)+1);rulesChanged()};
@@ -479,6 +479,9 @@ function setupMatch(o){
   holes.forEach((h,i)=>{const s=mode==='stage'||mode==='cut'?[roadC(2),roadC(2)]:spots[i%spots.length];h.x=h.nx=s[0];h.z=h.nz=s[1];h.g.position.set(h.x,0,h.z);h.g.scale.set(h.r,1,h.r)});
   me=holes[o.myIdx];
   {const sk=Array.isArray(o.skins)?o.skins:[];holes.forEach((h,i)=>wearSkin(h,i===o.myIdx&&net.role==='solo'?skinData.eq:Array.isArray(o.skins)?sk[i]:cpuPick[i-o.names.length]))}
+  // スキン効果: always mine offline; online only when the room's rule says so (the host sends players' levels to itself in o.fx)
+  holes.forEach((h,i)=>{h.sfx=net.role==='solo'?(i===o.myIdx&&mode!=='cut'?effectOf(skinData,skinData.eq):null):rules.skinFx&&Array.isArray(o.fx)?o.fx[i]||null:null;
+    const e=fxv(h,'size');if(e){h.area=1.44*((1+e)**2-1)/(mode==='stage'?.4:.22);grow(h);h.r=h.rT;h.g.scale.set(h.r,1,h.r)}});
   lidHitMe=false;
   matchOn=true;st='play';cd=mode==='battle'?3:0;
   show(null);$('hud').hidden=false;$('mis').hidden=mode!=='stage';$('pz').hidden=false;$('alive').hidden=mode!=='battle';
@@ -543,7 +546,7 @@ function showFinal(why){
   overCard(head,big,sub,nb,row,false);
   if(mode!=='cut'&&(mode==='stage'||holes.length>1)){ // coins and trophies (a battle with nobody to beat pays nothing)
     const res={mode:mode==='stage'?'stage':'battle',rank:me.rank||1,stars:mode==='stage'?mis.filter(m=>m.c>=m.n).length:0,eaten:cnt,lidHit:lidHitMe};
-    const c=coinsFor(res),rc=record({...skinData,coins:skinData.coins+c},{...res,stars:mode==='stage'?stars:[]});skinData=rc.data;saveSkins();
+    const myFx=net.role==='solo'||rules.skinFx?effectOf(skinData,skinData.eq):null,c=coinsFor(res,myFx),rc=record({...skinData,coins:skinData.coins+c},{...res,stars:mode==='stage'?stars:[]});skinData=rc.data;saveSkins();
     $('rCoin').hidden=false;$('rCoin').textContent=`+${c} コイン（${skinData.coins}）`+rc.unlocked.map(id=>`　🏆 ${SKIN_OF[id].name} をゲット！`).join('');
   }else $('rCoin').hidden=true;
   if(mode==='stage'){$('next').hidden=!(stageIdx+1<STAGES.length&&unlocked(stageIdx+1));$('toTitle').textContent='ステージ選択'}
@@ -566,22 +569,24 @@ $('bBack3').onclick=()=>show('title');
 $('bSkin').onclick=()=>{renderSkins();show('skinV')};
 $('bBack5').onclick=()=>show('title');
 $('skSpin').onclick=()=>{const r=spin(skinData,Math.random);if(!r)return;skinData=r.data;saveSkins();renderSkins(r.got);
-  toast(SKIN_OF[r.got].name+' が出た！');tone(660,.1,'square',.08);tone(880,.1,'square',.08,0,.1);tone(1320,.3,'square',.08,0,.2)};
+  const nm=SKIN_OF[r.got].name;toast(r.kind==='new'?`NEW！ ${nm}`:r.kind==='up'?`${nm} が Lv${r.lv} にアップ！`:`${nm} は Lv MAX！ 30コインもどった`);tone(660,.1,'square',.08);tone(880,.1,'square',.08,0,.1);tone(1320,.3,'square',.08,0,.2)};
 function renderSkins(fresh){
   $('skCoin').textContent=`コイン ${skinData.coins}`;
-  const left=GACHA.some(s=>!skinData.own.includes(s.id));$('skSpin').disabled=skinData.coins<SPIN_COST||!left;
-  $('skSpin').textContent=left?`ガチャ（${SPIN_COST}コイン）`:'コンプリート！';
+  $('skSpin').disabled=skinData.coins<SPIN_COST;$('skSpin').textContent=`ガチャ（${SPIN_COST}コイン）`;
+  $('skRate').textContent=`出る確率　★ ${RATES[1]*100}%・★★ ${RATES[2]*100}%・★★★ ${RATES[3]*100}%\nダブるとLvアップ（最大Lv5、そのあとは30コインもどる）`;
   const L=$('skList');L.textContent='';
   for(const s of SKINS){const own=skinData.own.includes(s.id),d=document.createElement('button');
     d.className='sk'+(own?'':' lock')+(skinData.eq===s.id?' on':'')+(fresh===s.id?' new':'')+(s.cond?' tro':'');d.dataset.id=s.id;
     const im=document.createElement('img');im.alt='';if(own)im.src=skinCanvas(s.id).toDataURL();d.append(im);
     const t=document.createElement('b');t.textContent=own?s.name:s.cond?s.name:'？';d.append(t);
+    {const q=document.createElement('small');q.className='rk';q.textContent=s.cond?'🏆':'★'.repeat(RARITY[s.id]);d.append(q)}
+    if(own){const e=effectOf(skinData,s.id),c=document.createElement('small');c.textContent=`Lv${s.cond?5:skinData.lv[s.id]||1}　${EFFECT[s.id].short}+${Math.round(e.v*100)}%`;c.title=EFFECT[s.id].text;d.append(c)}
     if(!own&&s.cond){const c=document.createElement('small');c.textContent=s.cond;d.append(c)}
     if(skinData.eq===s.id){const c=document.createElement('small');c.textContent='つけてる';d.append(c)}
     d.onclick=()=>{if(!own)return;skinData=equip(skinData,s.id);saveSkins();renderSkins()};L.append(d)}
 }
 $('next').onclick=()=>startStage(stageIdx+1);
-$('bBattle').onclick=()=>{$('rulesHome').append($('rules'));$('rules').removeAttribute('aria-disabled');paintRules(uiRules);show('setup')};
+$('bBattle').onclick=()=>{$('rlSkinFx').hidden=true;$('rulesHome').append($('rules'));$('rules').removeAttribute('aria-disabled');paintRules(uiRules);show('setup')};
 $('bGo').onclick=()=>startSolo('battle');
 $('bBack1').onclick=()=>show('title');
 $('again').onclick=()=>{if(net.role==='host')backToLobby();else startSolo(mode)};
@@ -610,8 +615,8 @@ function spawnItem(){
 }
 function itemFx(h,t){ // sim side
   if(t==='box'){if(!h.hold){h.hold=rollItem(placeOf(h),aliveHoles().length,itemPool(rules),Math.random);ev(['fx',h.i,'got_'+h.hold]);fxShow(h,'got_'+h.hold)}return}
-  if(t==='magnet')h.mag=6;else if(t==='dash')h.dash=4;
-  else if(t==='big'){h.big=7;grow(h)}else if(t==='weight')h.wt=5;
+  if(t==='magnet')h.mag=6*(1+fxv(h,'magnet'));else if(t==='dash')h.dash=4*(1+fxv(h,'dash'));
+  else if(t==='big'){h.big=7*(1+fxv(h,'big'));grow(h)}else if(t==='weight')h.wt=5;
   else if(t==='skull'&&h.bar>0){h.bar=0;ev(['fx',h.i,'block']);fxShow(h,'block');return}
   else if(t==='skull'){h.area=Math.max(0,h.area*.55-2);grow(h)}
   else if(t==='clock'&&mode==='stage')left+=5;
@@ -630,7 +635,7 @@ const placeOf=h=>1+aliveHoles().filter(o=>o!==h&&o.r>h.r).length;
 function useItem(h){ // sim side
   if(!h||!h.alive||!h.hold||paused||cd>0)return;
   const t=h.hold;h.hold=null;
-  if(t==='shield'){h.bar=8;ev(['fx',h.i,'shield']);fxShow(h,'shield')}
+  if(t==='shield'){h.bar=8*(1+fxv(h,'shield'));ev(['fx',h.i,'shield']);fxShow(h,'shield')}
   else if(t==='lid')useLid(h);else if(t==='skulls')useSkulls(h);
   else itemFx(h,t);
 }
@@ -676,6 +681,7 @@ function cpuItem(h){ // sim side: simple rules for when a CPU uses what it holds
 }
 
 /* vacuum: a gauge filled by eating; when full, a burst pulls everything small nearby */
+const fxv=(h,k)=>h&&h.sfx&&h.sfx.key===k?h.sfx.v:0;
 function useVac(h){if(!h||!h.alive||h.gauge<1||h.vac>0)return;h.gauge=0;h.vac=3;ev(['fx',h.i,'vac']);fxShow(h,'vac')}
 function pressVac(){if(st!=='play'||paused||!me||!me.alive||cd>0||me.gauge<1||me.vac>0)return;
   if(net.role==='client'){try{net.host.send({t:'vac'})}catch(e){};me.gauge=0;return}useVac(me)}
@@ -693,7 +699,7 @@ function tipUpdate(o,dt){
   }
   let fall=null;
   if(best&&bf>.12){
-    const rate=bf*bf*2.6/(.35+o.size/best.r*1.6)*(bf>=.98?2:1);
+    const rate=bf*bf*2.6/(.35+o.size/best.r*1.6)*(bf>=.98?2:1)*(1+fxv(best,'swallow'));
     o.tip=Math.min(1,o.tip+rate*dt);o.tipH=best;
     if(o.tip>=1&&bd<best.r)fall=best;
   }else o.tip=Math.max(0,o.tip-dt*1.8);
@@ -728,7 +734,7 @@ function fallDone(o){ // both sides: object finished dropping
   else if(!o.item&&rules.resp)respQ.push({id:o.id,at:clock+rules.resp});
   const h=o.h;if(!h||!h.alive||o.item)return;
   h.area+=o.a;grow(h);
-  if(!h.vac)h.gauge=Math.min(1,h.gauge+.012+o.a/(h.rB*h.rB)*.25);
+  if(!h.vac)h.gauge=Math.min(1,h.gauge+(.012+o.a/(h.rB*h.rB)*.25)*(1+fxv(h,'gauge')));
   if(h===me){eatV+=o.val;if(mode==='stage')misEat(o.t);hud()}
 }
 function kill(a,b){ // sim side
@@ -794,8 +800,8 @@ function moveHole(h,mx,mz,dt){
   // remember which way I'm heading (for ドクロまき) and how hard I'm shaking (shakes a lid off)
   if(Math.hypot(mx,mz)>.2){const a=Math.atan2(mz,mx);if(h.la!=null){let d=Math.abs(a-h.la);if(d>Math.PI)d=2*Math.PI-d;h.shk=(h.shk||0)+d}h.la=a;h.lx=mx;h.lz=mz}
   h.shk=Math.max(0,(h.shk||0)-dt*2);
-  if(h.lid>0){h.lid=Math.max(0,h.lid-dt-Math.min(h.shk,3)*dt*1.6);if(h.lid===0)h.shk=0}
-  const sp=(mode==='battle'?(7.5+h.r*.7)*(h.kind==='cpu'?.68+h.skill*.24:1):7+h.r*1.2)*(h.dash>0?1.6:1)*(h.wt>0?.55:1);
+  if(h.lid>0){h.lid=Math.max(0,h.lid-(dt+Math.min(h.shk,3)*dt*1.6)*(1+fxv(h,'lid')));if(h.lid===0)h.shk=0}
+  const sp=(mode==='battle'?(7.5+h.r*.7)*(h.kind==='cpu'?.68+h.skill*.24:1):7+h.r*1.2)*(h.dash>0?1.6:1)*(h.wt>0?.55:1)*(1+fxv(h,'speed'));
   h.x=Math.max(-H2+.5,Math.min(H2-.5,h.x+mx*sp*dt));h.z=Math.max(-H2+.5,Math.min(H2-.5,h.z+mz*sp*dt));
 }
 
@@ -947,7 +953,7 @@ function createRoom(){
   if(!window.Peer){netMsg('ネット対戦を読み込めませんでした');return}
   audio();leaveNet();const name=myNetName();net.code=code4();netMsg('部屋を作っています…');
   const peer=net.peer=new Peer('droptown-'+net.code.toLowerCase(),peerOpts());
-  peer.on('open',()=>{net.role='host';net.lobby=[{name,conn:null,skin:skinData.eq}];$('rulesLobby').append($('rules'));$('rules').removeAttribute('aria-disabled');paintRules(uiRules);showLobby();broadcastLobby()});
+  peer.on('open',()=>{net.role='host';net.lobby=[{name,conn:null,skin:skinData.eq,lv:skinData.lv[skinData.eq]||1}];$('rlSkinFx').hidden=false;$('rulesLobby').append($('rules'));$('rules').removeAttribute('aria-disabled');paintRules(uiRules);showLobby();broadcastLobby()});
   peer.on('error',e=>{if(e.type==='unavailable-id'){createRoom();return}if(net.role!=='host')netMsg('部屋を作れませんでした（'+e.type+'）')});
   peer.on('connection',c=>{
     c.on('data',d=>hostData(c,d));
@@ -960,7 +966,7 @@ function hostData(c,d){
     if(net.lobby.some(p=>p.conn===c))return;
     if(matchOn){c.send({t:'busy'});setTimeout(()=>c.close(),300);return}
     if(net.lobby.length>=8){c.send({t:'full'});setTimeout(()=>c.close(),300);return}
-    net.lobby.push({name:cleanName(d.name),conn:c,idx:-1,skin:skinId(d.skin)});broadcastLobby();tone(880,.08,'square',.05);
+    net.lobby.push({name:cleanName(d.name),conn:c,idx:-1,skin:skinId(d.skin),lv:Math.max(1,Math.min(5,d.lv|0))});broadcastLobby();tone(880,.08,'square',.05);
   }else if(d.t==='in'){
     const p=net.lobby.find(p=>p.conn===c);if(!p||p.idx<0||!holes[p.idx])return;
     const cl=v=>Math.max(-1,Math.min(1,+v||0));let x=cl(d.x),z=cl(d.z);const l=Math.hypot(x,z);if(l>1){x/=l;z/=l}
@@ -986,7 +992,7 @@ function renderLobby(m){
   m.names.forEach((n,i)=>{const li=document.createElement('li');li.textContent=n;li.style.background=HCOL[i%HCOL.length];ul.append(li)});
   const host=net.role==='host';
   $('bHostGo').hidden=!host;$('lWait').hidden=host;
-  if(!host){paintRules(sanitizeRules(m.rules));$('rulesLobby').append($('rules'));$('rules').setAttribute('aria-disabled','true')}
+  if(!host){$('rlSkinFx').hidden=false;paintRules(sanitizeRules(m.rules));$('rulesLobby').append($('rules'));$('rules').setAttribute('aria-disabled','true')}
   if(st!=='play'||!matchOn)show('lobby');
 }
 $('bCreate').onclick=createRoom;
@@ -994,7 +1000,7 @@ $('bHostGo').onclick=()=>{
   if(net.role!=='host')return;
   const r=readRules(),seed=Math.random()*1e9|0,names=net.lobby.map(p=>p.name),skins=[...net.lobby.map(p=>p.skin||null),...cpuSkins(r.cpu)];
   net.lobby.forEach((p,i)=>{p.idx=i;if(p.conn)try{p.conn.send({t:'start',seed,rules:r,names,me:i,skins})}catch(e){}});
-  setupMatch({mode:'battle',rules:r,seed,names,myIdx:0,skins});
+  setupMatch({mode:'battle',rules:r,seed,names,myIdx:0,skins,fx:net.lobby.map(p=>effectFor(p.skin,p.lv))});
 };
 function backToLobby(){matchOn=false;st='lobby';$('hud').hidden=true;for(const p of net.lobby)p.idx=-1;broadcastLobby();showLobby()}
 
@@ -1006,7 +1012,7 @@ function joinRoom(){
   const peer=net.peer=new Peer(peerOpts());
   peer.on('open',()=>{
     const c=peer.connect('droptown-'+code.toLowerCase(),{reliable:true});net.host=c;
-    c.on('open',()=>{net.role='client';net.code=code;c.send({t:'hello',name,skin:skinData.eq})});
+    c.on('open',()=>{net.role='client';net.code=code;c.send({t:'hello',name,skin:skinData.eq,lv:skinData.lv[skinData.eq]||1})});
     c.on('data',clientData);
     c.on('close',()=>{if(net.role==='client'){toTitle();setTimeout(()=>{show('net');netMsg('ホストとの接続が切れました')},50)}});
   });
@@ -1327,4 +1333,4 @@ window.__game={skinGlow(i){const h=holes[i];return h&&h.skinM?+h.skinM.material.
   boxes(){return objs.filter(o=>o.t==='box'&&!o.st).length},boxesNearMe(){return objs.filter(o=>o.t==='box'&&!o.st&&Math.hypot(o.x-me.x,o.z-me.z)<me.r+1).length},
   placeBox(){const id=spec.length;spec.push({t:'box',x:me.x,z:me.z,ry:0,v:0,gold:false});spawnObj(id,true);ev(['ia',id,'box',+me.x.toFixed(2),+me.z.toFixed(2)])},
   startBattle(n){audio();net.role='solo';setupMatch({mode:'battle',rules:{...readRules(),cpu:n},seed:Math.random()*1e9|0,names:['あなた'],myIdx:0})},quit(){paused=false;toTitle('')},startCut,get trail(){return [trail.length,me&&+me.x.toFixed(1),me&&+me.z.toFixed(1),cutLast]},get grid(){let a=[0,0,0];for(const v of grid)a[v]++;return a},pressVac,get gauge(){return me&&me.gauge},fillAll(){for(const h of holes)h.gauge=1},get vacs(){return holes.map(h=>+(h.vac>0))},startSolo,startStage,get mis(){return mis.map(m=>[m.l,m.c,m.n])},get paused(){return paused},types(){const c={};for(const o of objs)if(!o.st)c[o.t]=(c[o.t]||0)+1;return c},get map(){return mapKey},get me(){return me&&[me.x,me.z,me.r,left]},list(){return objs.filter(o=>!o.st).map(o=>[o.t,o.x,o.z,o.size])},get st(){return st},get role(){return net.role},get objs(){return objs.length},set move(v){[ix,iz]=v},
-  get holes(){return holes.map(h=>[h.name,h.alive,+h.r.toFixed(2),+h.x.toFixed(1),+h.z.toFixed(1)])},skip(s){left-=s;elapsed+=s},boss(){const o=objs.find(o=>o.boss&&o.st===0);return o?{t:o.t,size:o.size,x:o.x,z:o.z}:null},beam(){return !!(beam&&beam.parent)},tp(i,x,z){const h=holes[i];if(h){h.x=x;h.z=z}},get code(){return net.code},get zone(){return [+lim.toFixed(1),+wl.toFixed(1)]},get cnt(){return cnt},get items(){return objs.filter(o=>o.item&&!o.st).map(o=>[o.t,+o.x.toFixed(1),+o.z.toFixed(1)])}};
+  get holes(){return holes.map(h=>[h.name,h.alive,+h.r.toFixed(2),+h.x.toFixed(1),+h.z.toFixed(1)])},skip(s){left-=s;elapsed+=s},skinFx(i){return holes[i]?holes[i].sfx||null:undefined},boss(){const o=objs.find(o=>o.boss&&o.st===0);return o?{t:o.t,size:o.size,x:o.x,z:o.z}:null},beam(){return !!(beam&&beam.parent)},tp(i,x,z){const h=holes[i];if(h){h.x=x;h.z=z}},get code(){return net.code},get zone(){return [+lim.toFixed(1),+wl.toFixed(1)]},get cnt(){return cnt},get items(){return objs.filter(o=>o.item&&!o.st).map(o=>[o.t,+o.x.toFixed(1),+o.z.toFixed(1)])}};

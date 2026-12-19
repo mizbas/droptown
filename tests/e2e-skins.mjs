@@ -17,6 +17,7 @@ const playable=async p=>{await p.waitForTimeout(3000);for(let t=0;t<60&&await G(
   const v=await G(p,()=>({vis:!document.getElementById('skinV').hidden,cards:document.querySelectorAll('#skList .sk').length,coin:document.getElementById('skCoin').textContent,
     lock:[...document.querySelectorAll('#skList .sk')].filter(e=>e.classList.contains('lock')).length,cond:document.getElementById('skList').textContent.includes('対戦で10勝')}));
   if(!v.vis||v.cards!==14||v.lock!==14||!v.coin.includes('250')||!v.cond)fail('skin screen: '+JSON.stringify(v));
+  await G(p,()=>{const q=[0,0,.95,0];Math.random=()=>q.length?q.shift():.5}); // a ★1 then a ★3: two different skins
   await p.click('#skSpin');await p.waitForTimeout(300);await p.click('#skSpin');await p.waitForTimeout(300);
   const s=await stored(p);if(s.coins!==50||s.own.length!==2||s.own[0]===s.own[1])fail('after two spins: '+JSON.stringify(s));
   if(!(await G(p,()=>document.getElementById('skSpin').disabled)))fail('spin button not disabled at 50 coins');
