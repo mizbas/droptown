@@ -999,7 +999,7 @@ $('bCreate').onclick=createRoom;
 $('bHostGo').onclick=()=>{
   if(net.role!=='host')return;
   const r=readRules(),seed=Math.random()*1e9|0,names=net.lobby.map(p=>p.name),skins=[...net.lobby.map(p=>p.skin||null),...cpuSkins(r.cpu)];
-  net.lobby.forEach((p,i)=>{p.idx=i;if(p.conn)try{p.conn.send({t:'start',seed,rules:r,names,me:i,skins})}catch(e){}});
+  net.lobby.forEach((p,i)=>{p.idx=i;if(p.conn)try{p.conn.send({t:'start',seed,rules:r,names,me:i,skins,lvs:net.lobby.map(p=>p.lv||1)})}catch(e){}});
   setupMatch({mode:'battle',rules:r,seed,names,myIdx:0,skins,fx:net.lobby.map(p=>effectFor(p.skin,p.lv))});
 };
 function backToLobby(){matchOn=false;st='lobby';$('hud').hidden=true;for(const p of net.lobby)p.idx=-1;broadcastLobby();showLobby()}
@@ -1025,7 +1025,8 @@ function clientData(d){
   if(!d||typeof d!=='object')return;
   if(d.t==='lobby'){if(Array.isArray(d.names)){matchOn=false;if(st==='play'||st==='over'){st='lobby';$('hud').hidden=true}renderLobby({code:String(d.code||'').slice(0,4),names:d.names.map(cleanName),rules:d.rules})}}
   else if(d.t==='busy'||d.t==='full'){const m=d.t==='busy'?'いまバトル中です。終わってから入ってね':'部屋がいっぱいです';leaveNet();show('net');netMsg(m)}
-  else if(d.t==='start'){if(!Array.isArray(d.names))return;audio();setupMatch({mode:'battle',rules:sanitizeRules(d.rules),seed:d.seed|0,names:d.names.map(cleanName),myIdx:Math.max(0,Math.min(d.names.length-1,d.me|0)),skins:Array.isArray(d.skins)?d.skins.slice(0,32).map(skinId):[]})}
+  else if(d.t==='start'){if(!Array.isArray(d.names))return;audio();setupMatch({mode:'battle',rules:sanitizeRules(d.rules),seed:d.seed|0,names:d.names.map(cleanName),myIdx:Math.max(0,Math.min(d.names.length-1,d.me|0)),skins:Array.isArray(d.skins)?d.skins.slice(0,32).map(skinId):[],
+    fx:Array.isArray(d.skins)&&Array.isArray(d.lvs)?d.names.map((n,i)=>effectFor(skinId(d.skins[i]),d.lvs[i])):null})} // same effects as the host, so my own movement is predicted right
   else if(d.t==='s'&&matchOn)applySnap(d);
   else if(d.t==='end'&&matchOn){
     matchOn=false;if(Array.isArray(d.ranks))holes.forEach((h,i)=>h.rank=d.ranks[i]|0);

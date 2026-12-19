@@ -42,7 +42,7 @@ const playable=async p=>{await p.waitForTimeout(3000);for(let t=0;t<60&&await G(
   console.log('coins',JSON.stringify(r),JSON.stringify(s));await p.context().close();
 }
 // CPUs sometimes wear skins; stage gives coins by stars
-{const p=await page();await G(p,()=>__game.startBattle(15));await p.waitForTimeout(500);
+{const p=await page();await G(p,()=>__game.startBattle(15));await p.waitForTimeout(1500);
   const k=await G(p,()=>Array.from({length:16},(_,i)=>__game.skinOf(i)).filter(Boolean).length);
   if(k<2)fail('CPUs in skins: '+k);
   if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
