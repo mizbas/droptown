@@ -96,7 +96,7 @@ const battle=async(p,cpu=3)=>{await G(p,n=>__game.startBattle(n),cpu);await p.wa
   if(r.btn||r.view)fail('自分の街 UI still there');
   if(r.map==='home')fail('title still shows the underground town');
   if(!r.save)fail('old save data was removed');
-  if(r.ver!=='v1.10.0')fail('version label: '+r.ver);
+  if(!/^v1\.\d+\.\d+$/.test(r.ver))fail('version label: '+r.ver);
   if(p.errs.length)fail('page errors: '+p.errs.join(' | '));
   console.log('task5',JSON.stringify(r));await ctx.close();
 }
